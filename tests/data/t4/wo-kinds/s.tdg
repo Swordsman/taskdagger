@@ -1,0 +1,13 @@
+(why w1 :term clarity :text "Orders should say how to verify.")
+(contract k-p :level project :hierarchy (contains k-m) :ordering (sequence k-m))
+(contract k-m :level module
+  :hierarchy (contains k-doc k-mig)
+  :ordering (sequence k-doc k-mig))
+(contract k-doc :level function
+  :interface (interface :signature "doc(x: int) -> int" :entry "pkg.doc:doc")
+  :fixtures ((fixture "same" :input (:x 1) :expected-output 1))
+  :task (task :kind docs :test-path "tests/test_doc.py" :artifacts ("docs/guide.md")))
+(contract k-mig :level function
+  :interface (interface :signature "mig(x: int) -> int" :entry "pkg.mig:mig")
+  :fixtures ((fixture "adds one" :input (:x 1) :expected-output 2))
+  :task (task :kind build :writes-design true :test-path "tests/test_mig.py" :artifacts ("wo-kinds/extra.tdg")))

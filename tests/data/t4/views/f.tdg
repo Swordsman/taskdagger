@@ -1,0 +1,4 @@
+(feature "F-a-01" :bucket a :status in :change new :text "Alpha | pipe" :sources ("S1" "S2") :by inferred)
+(feature "F-b-01" :bucket b :status out :text "Beta" :reason "not needed" :sources ("S1") :by inferred)
+(inventory-decision 1 :text "Keep alpha." :by inferred)
+(decision d1 :chose a :over ((option b :reason "r")) :why "w" :errata ("x" ("y")) :by inferred)

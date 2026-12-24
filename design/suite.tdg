@@ -1,0 +1,44 @@
+(suite taskdagger-v3 :title "taskdagger v3: the design spec is the build plan" :version "3.0.0" :status draft
+  :contains ("mission.tdg" "spec.tdg" "plan.tdg"
+             "macros.tdg" "modules/t0-foundation.tdg" "modules/t1-model.tdg" "modules/t2-lint.tdg" "modules/t2-contracts.tdg"
+             "modules/t3-plan.tdg" "modules/t3-exec.tdg" "modules/t4-docs.tdg" "modules/t4-legacy.tdg"
+             "modules/t4-work.tdg" "modules/t5-surface.tdg" "scenarios.tdg" "walkthrough.tdg" "features.tdg"
+             "skill/skill.tdg" "skill/design-phase.tdg" "skill/decomposition.tdg" "skill/brownfield.tdg" "skill/orchestrator.tdg" "skill/executor.tdg"
+             "skill/workers.tdg" "skill/verification.tdg" "skill/handoff.tdg" "skill/aar.tdg" "skill/wash.tdg" "skill/work-order.tdg" "skill/tools.tdg" "skill/economics.tdg" "skill/v2-trace.tdg" "readme.tdg")
+  :records (records :dir "records")
+  :expansion (expansion :dir "contracts")
+  :views ((view "FEATURES.md" :render features :doc "Feature inventory, from feature and inventory-decision nodes.")
+          (view "errata.md" :render errata :doc "Build errata, from decision :errata.")
+          (view "plan-summary.md" :render plan-summary :doc "Short plan brief, from the project contract and its tiers.")
+          (view "gate-sweep.md" :render gate-sweep :doc "Gate results, from the check run over this tree.")
+          (view "prose" :render docs :doc "Reading view of the whole suite, render-docs output (dc-prose-view).")
+          (view "../skill/SKILL.md" :render template :template t-skill :doc "Skill doc, from template t-skill and its rules (dc-redo-rules).")
+          (view "../skill/references/design-phase.md" :render template :template t-design-phase :doc "Skill doc, from template t-design-phase and its rules (dc-redo-rules).")
+          (view "../skill/references/decomposition.md" :render template :template t-decomposition :doc "Skill doc, from template t-decomposition and its rules (dc-redo-rules).")
+          (view "../skill/references/brownfield.md" :render template :template t-brownfield :doc "Skill doc, from template t-brownfield and its rules (dc-redo-rules).")
+          (view "../skill/references/orchestrator.md" :render template :template t-orchestrator :doc "Skill doc, from template t-orchestrator and its rules (dc-redo-rules).")
+          (view "../skill/references/executor.md" :render template :template t-executor :doc "Skill doc, from template t-executor and its rules (dc-redo-rules).")
+          (view "../skill/references/workers.md" :render template :template t-workers :doc "Skill doc, from template t-workers and its rules (dc-redo-rules).")
+          (view "../skill/references/verification.md" :render template :template t-verification :doc "Skill doc, from template t-verification and its rules (dc-redo-rules).")
+          (view "../skill/references/handoff.md" :render template :template t-handoff :doc "Skill doc, from template t-handoff and its rules (dc-redo-rules).")
+          (view "../skill/references/aar.md" :render template :template t-aar :doc "Skill doc, from template t-aar and its rules (dc-redo-rules).")
+          (view "../skill/references/wash.md" :render template :template t-wash :doc "Skill doc, from template t-wash and its rules (dc-redo-rules).")
+          (view "../skill/references/tools.md" :render template :template t-tools :doc "Skill doc, from template t-tools and its rules (dc-redo-rules).")
+          (view "../skill/references/economics.md" :render template :template t-economics :doc "Skill doc, from template t-economics and its rules (dc-redo-final).")
+          (view "../skill/llms.txt" :render template :template t-llms :doc "Agent index of the skill docs (dc-doc-audience).")
+          (view "../README.md" :render template :template t-readme :doc "Human README of the package (dc-doc-audience).")
+          (view "../skill/wash/v2-wash.md" :render template :template t-wash-v2-prompt :doc "The v2-wash preset prompt, verbatim (dc-redo-rules).")
+          (view "../src/taskdagger/wash_presets/v2-wash.md" :render template :template t-wash-v2-prompt :doc "The same prompt shipped in the package, the copy the v2-wash preset reads (dc-fix6-b).")
+          (view "../src/taskdagger/templates/work-order.md" :render template :template t-work-order :doc "The work-order wording shipped in the package, read by c-workorder for any project (dc-fix6-b)."))
+  :outputs ((output contracts :path "contracts" :generator c-expand :check "c-lint-expansion L601-L604"
+                    :doc "Expanded contracts with their fixtures, one file per source file.")
+            (output views :path ":views" :generator c-derive :check "c-lint-expansion L601-L603 (check-views D010-D012)"
+                    :doc "Every file the root's :views declares.")
+            (output work-orders :path "../build/workorders" :generator c-workorder :check "c-lint-expansion L601-L603"
+                    :doc "One work order per build unit plus index.md, each order with its short sha256 in the index.")
+            (output purposes :path "../src/taskdagger/commands/purposes.hy" :generator c-cli :check "c-lint-expansion L601-L603"
+                    :doc "The --help command purposes, from the command tables of the tools doc rules (dc-fix6-b).")
+            (output stubs :path "records/stubs" :generator c-stubs :check "c-lint-expansion L601-L603"
+                    :doc "Fixture stubs per contract with an :entry.")
+            (output freeze-record :path "records/freezes.tdg" :generator c-commands-contract :check "verify-hashes freeze-drift CC008 CC009" :record true
+                    :doc "A record, not expansion output: written by freeze-contract.")))

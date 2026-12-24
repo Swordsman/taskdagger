@@ -1,0 +1,3 @@
+(suite mc :title "Contracts written only as macro calls" :version "1" :status draft
+  :contains ("macros.tdg" "calls.tdg")
+  :views ((view "P.md" :render plan-summary)))

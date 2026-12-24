@@ -1,0 +1,361 @@
+
+(tier c-t4-docs
+  (wt-docs wt-cite wt-schema)
+  "Docs chunk: glosses, rendered documents, graph views, citation verifier, schema export, and the derived views the root declares."
+  (c-gloss c-render c-views c-cite c-schema-export c-derive i-t4-docs)
+  (sequence (par c-gloss c-views c-cite c-schema-export) c-render c-derive i-t4-docs))
+
+;; ---------------------------------------------------------------- gloss
+(build-module c-gloss
+  (wt-docs)
+  ("F-gloss-01" "F-gloss-02")
+  (:description "Renders a gloss form (VERB OBJECT :QUALIFIER SYM ...) as one controlled-English sentence and checks sentences against fixed STE rules."
+   :signature (-> (bundle :gloss Node :subject Str) (bundle :sentence Str :diagnostics DiagList))
+   :invariants ("A phrase is a symbol with each - replaced by a space, unless terms maps the symbol to a display phrase."
+                "Sentence = capitalised subject phrase, space, verb clause, then one phrase per qualifier in source order, then a full stop."
+                "Verb clause comes from a dispatch table with exactly one generator per verb in vocab gloss-verbs; the default generator gives 'VERB OBJECT'; contains gives 'contains OBJECT', gates gives 'gates OBJECT', maps gives 'maps OBJECT'; generators never emit a form of the verb be."
+                "Qualifier phrases: via -> 'through V', for -> 'for V', when -> 'when V holds', unless -> 'unless V holds', from -> 'from V', to -> 'to V', within -> 'within V', at -> 'at V'."
+                "Gloss codes use the GL prefix; the X prefix belongs to c-base and c-expand (dc-reneg-build1)."
+                "render-gloss raises GlossError: GL001 unknown verb, GL002 unknown qualifier, GL003 malformed gloss (not a list of verb, object symbol, then keyword-symbol pairs)."
+                "check-table returns GL004 (error, subject = verb) for every vocab verb without a generator and every generator without a vocab verb."
+                "STE rules in ste-check, sentence subjects are 's1', 's2' ... by position: GL010 more than 20 whitespace-separated words (warning); GL011 passive voice: a word from (is are was were be been being) followed directly by a word ending in 'ed' or in the list (built done made given taken written known shown sent kept held run set read found chosen frozen drawn broken seen) (warning); GL012 a vague word from (various etc appropriate some several stuff things properly relevant simply just basically) (warning); GL013 a word whose meanings entry has two or more distinct meanings (error)."
+                "Words are compared lower-cased with leading and trailing punctuation stripped; one diagnostic per rule per sentence.")
+   :side-effects (none))
+  (f-render-gloss f-check-table f-ste-check)
+  "tests/t4/test_gloss.py"
+  ("src/taskdagger/gloss.hy" "tests/adapters/gloss.hy"))
+
+(fn-contract f-render-gloss
+  (wt-docs)
+  (:signature "render-gloss(gloss: Node, subject: str, terms: dict[str,str]|None = None) -> str"
+   :side-effects (none)
+   :entry "tests.adapters.gloss:gloss-of-text"
+   :description "adapter reads :gloss text to one node and calls render-gloss with :subject and :terms")
+  ((fixture "spec wt-cite gloss" :input (:gloss "(verifies claim :via verbatim-quote)" :subject "verified-citations") :expected-output "Verified citations verifies claim through verbatim quote.")
+   (fixture "two qualifiers in order" :input (:gloss "(gates task :when contract-frozen :within chunk)" :subject "readiness") :expected-output "Readiness gates task when contract frozen holds within chunk.")
+   (fixture "display phrase override" :input (:gloss "(renders tree :to markdown)" :subject "docs" :terms (:markdown "Markdown files")) :expected-output "Docs renders tree to Markdown files.")
+   (fixture "unknown verb" :input (:gloss "(frobs thing)" :subject "x") :expected-error (GlossError "GL001"))
+   (fixture "unknown qualifier" :input (:gloss "(maps a :onto b)" :subject "x") :expected-error (GlossError "GL002"))
+   (fixture "missing object" :input (:gloss "(maps)" :subject "x") :expected-error (GlossError "GL003"))))
+
+(fn-contract f-check-table
+  (wt-docs)
+  (:signature "check-table(vocab: Vocab, table: dict[str, Callable]|None = None) -> list[Diagnostic]; None checks the shipped dispatch table"
+   :side-effects (none)
+   :entry "tests.adapters.gloss:check-gloss-table"
+   :description "adapter loads the core vocab; :drop removes that verb from a copy of the shipped table")
+  ((fixture "shipped table covers core" :input () :expected-output ())
+   (fixture "missing generator" :input (:drop "journals") :expected-output ((Diagnostic :code "GL004" :severity error :subject "journals")))
+   (fixture "table must be a dict" :input (:table 5) :expected-error TypeError)))
+
+(fn-contract f-ste-check
+  (wt-docs)
+  (:signature "ste-check(sentences: list[str], meanings: dict[str, list[str]]|None = None) -> list[Diagnostic]"
+   :side-effects (none)
+   :entry "taskdagger.gloss:ste-check")
+  ((fixture "clean" :input (:sentences ("Readiness gates task.")) :expected-output ())
+   (fixture "passive" :input (:sentences ("Ok." "The plan is derived by the tool.")) :expected-output ((Diagnostic :code "GL011" :severity warning :subject "s2")))
+   (fixture "vague word" :input (:sentences ("Lint checks various forms.")) :expected-output ((Diagnostic :code "GL012" :severity warning :subject "s1")))
+   (fixture "too long" :input (:sentences ("a b c d e f g h i j k l m n o p q r s t u")) :expected-output ((Diagnostic :code "GL010" :severity warning :subject "s1")))
+   (fixture "two meanings" :input (:sentences ("Store the chunk.") :meanings (:chunk ("module contract" "byte range"))) :expected-output ((Diagnostic :code "GL013" :severity error :subject "s1")))
+   (fixture "sentences must be a list" :input (:sentences "one") :expected-error TypeError)))
+
+;; ---------------------------------------------------------------- render
+(build-module c-render
+  (wt-docs)
+  ("F-gloss-03" "F-gloss-04" "F-gloss-05" "F-gloss-06")
+  (:description "Extractive generators: one Markdown document per suite file kind, deterministic, byte-checkable; plus suite packing (pack-suite, dc-aimpack)."
+   :signature (-> (bundle :model Model :audience Sym) (bundle :docs StrMap :diagnostics DiagList))
+   :invariants ("render-docs returns relative path -> text for exactly: mission.md, spec.md, contracts/TIER.md per tier chunk (TIER = the chunk id), plan.md, scenarios.md, walkthrough.md, glossary.md, decisions.md; a kind with no forms still gets its file with a 'None.' line."
+                "Line 1 of every file is '<!-- generated by taskdagger from suite DIGEST; do not edit -->' where DIGEST is digest-forms of all suite forms sorted by canonical text; line 2 is empty."
+                "Text uses \\n line ends, no trailing spaces and ends with one newline; output depends only on the model and audience (no clock, no paths)."
+                "audience human renders every :gloss with render-gloss; audience agent prints the gloss canonical form instead; any other audience raises ValueError."
+                "glossary.md body is '# Glossary', a blank line, then one line per term sorted by symbol: '- **SYM** (CAT): TEXT'."
+                "decisions.md lists each decision with its chosen option and reason, then every rejected option with its reason."
+                "Form mapping, each section titled by its head in the order listed, forms in source order: mission.md: suite, intent-brief, why, why-not, principle; spec.md: phase, term, what, what-not, how, how-not, decision, claim, convention, open-question, prior-art; scenarios.md: scenario; walkthrough.md: walk, sorted by :step."
+                "plan.md uses derive-plan(model)[0]; plan diagnostics are not rendered; with no project contract the plan.md body is 'None.'. contracts/TIER.md lists each contract's signature, invariants and fixture labels."
+                "write-docs writes each file with atomic-write under OUT-DIR and returns the sorted paths relative to OUT-DIR; the default OUT-DIR is ROOT/docs. write-docs and check-docs load the suite with c-expand load-expanded (dc-reneg-build6), so contracts written as project macro calls are rendered like any other."
+                "check-docs diagnostics, subject = relative path: D001 missing generated file, D002 stale file (bytes differ), D003 extra .md file under OUT-DIR not in the rendered set; a missing OUT-DIR gives D001 for every file."
+                "pack-suite returns one aimpack text (dc-aimpack, munpack-readable MIME): headers MIME-Version: 1.0 and Content-Type: multipart/mixed; boundary=\"B\"; then one part per path of c-tree reached-files, in that order (the root walk, never a folder glob)."
+                "Boundary rule (deterministic): B = 'taskdagger-' + the first 16 hex of SHA-256 of all part contents joined in part order; while B occurs in any part, append '-N' with N = 1, 2, ... to the base until it does not."
+                "Part body = the file bytes, then '\\n' when they do not end in one, then the delimiter line '--B'; the last part is followed by '--B--'; X-Sha256 hashes the original file bytes."
+                "Each part has Content-Type: text/plain; charset=utf-8, Content-Disposition: attachment; filename=\"RELATIVE-PATH\", X-Sha256: hex sha256 of the file bytes, X-Timestamp: the injected now (UTC ISO 8601 Z), X-Author: the author argument; then a blank line and the file text unchanged.")
+   :side-effects (reads-files writes-files))
+  (f-render-docs f-write-docs f-check-docs f-pack-suite)
+  "tests/t4/test_render.py"
+  ("src/taskdagger/render.hy" "tests/adapters/render.hy"))
+
+(fn-contract f-render-docs
+  (wt-docs)
+  (:signature "render-docs(model: Model, audience: str = \"human\") -> dict[str, str]"
+   :side-effects (none)
+   :entry "tests.adapters.render:render-docs-of-text"
+   :description "adapter loads :text with load-texts; :want paths returns the sorted keys, :want glossary returns glossary.md without its first two lines, :want header returns true when line 1 matches the invariant with the computed digest")
+  ((fixture "file set" :input (:text "(suite s :title \"t\" :version \"1\" :status draft)" :want paths) :expected-output ("decisions.md" "glossary.md" "mission.md" "plan.md" "scenarios.md" "spec.md" "walkthrough.md"))
+   (fixture "glossary body" :input (:text "(term zeta :cat metric :text \"Last.\") (term alpha :cat role :text \"First.\")" :want glossary) :expected-output "# Glossary\n\n- **alpha** (role): First.\n- **zeta** (metric): Last.\n")
+   (fixture "header carries digest" :input (:text "(term a :cat role :text \"A.\")" :want header) :expected-output true)
+   (fixture "bad audience" :input (:text "(term a :cat role :text \"A.\")" :want paths :audience "robots") :expected-error ValueError)))
+
+(fn-contract f-write-docs
+  (wt-docs)
+  (:signature "write-docs(root: str, out-dir: str, audience: str = \"human\") -> list[str]; loads the suite at root, renders, writes"
+   :side-effects (reads-files writes-files)
+   :entry "tests.adapters.render:write-docs-tmp"
+   :description "adapter copies :root to a temp dir, writes docs to OUT inside it and returns the written paths")
+  ((fixture "writes all" :input (:root "tests/data/t4/mini-suite") :expected-output ("decisions.md" "glossary.md" "mission.md" "plan.md" "scenarios.md" "spec.md" "walkthrough.md") :notes "mini-suite: one suite header, one term, no contracts")
+   (fixture "contracts written as macro calls" :input (:root "tests/data/t1/macro-contracts") :expected-output ("contracts/c-m.md" "decisions.md" "glossary.md" "mission.md" "plan.md" "scenarios.md" "spec.md" "walkthrough.md") :notes "every contract exists only as a project macro call; contracts/c-m.md is its tier's file")
+   (fixture "missing root" :input (:root "tests/data/t4/absent") :expected-error FileNotFoundError)))
+
+(fn-contract f-check-docs
+  (wt-docs)
+  (:signature "check-docs(root: str, out-dir: str, audience: str = \"human\") -> list[Diagnostic]"
+   :side-effects (reads-files)
+   :entry "tests.adapters.render:check-docs-tmp"
+   :description "adapter copies :root to a temp dir, runs write-docs to OUT, applies :mutate ((delete P) removes P, (edit P) changes P, (add P) adds P, (file-as-out P) replaces OUT with a regular file), then check-docs")
+  ((fixture "fresh" :input (:root "tests/data/t4/mini-suite") :expected-output ())
+   (fixture "tampered" :input (:root "tests/data/t4/mini-suite" :mutate (edit "glossary.md")) :expected-output ((Diagnostic :code "D002" :severity error :subject "glossary.md")))
+   (fixture "deleted" :input (:root "tests/data/t4/mini-suite" :mutate (delete "plan.md")) :expected-output ((Diagnostic :code "D001" :severity error :subject "plan.md")))
+   (fixture "extra" :input (:root "tests/data/t4/mini-suite" :mutate (add "notes.md")) :expected-output ((Diagnostic :code "D003" :severity error :subject "notes.md")))
+   (fixture "out-dir is a file" :input (:root "tests/data/t4/mini-suite" :mutate (file-as-out "OUT")) :expected-error NotADirectoryError)))
+
+(fn-contract f-pack-suite
+  (wt-docs)
+  (:signature "pack-suite(root: str, author: str = 'taskdagger', now: str|None = None) -> str; None means utc-now()"
+   :side-effects (reads-files)
+   :entry "tests.adapters.render:pack-part-paths"
+   :description "adapter packs :root with now \"2026-01-01T00:00:00Z\", parses the text with the stdlib email parser, and returns (:paths filenames in order :boundary-absent BOOL :headers sorted header names of the first part :sha-ok BOOL)")
+  ((fixture "parts in root order, archive excluded" :input (:root "tests/data/t4/pack-suite") :expected-output (:boundary-absent true :headers ("Content-Disposition" "Content-Type" "X-Author" "X-Sha256" "X-Timestamp") :paths ("suite.tdg" "a.tdg" "sub/b.tdg") :sha-ok true) :notes "pack-suite holds suite.tdg (header :contains (\"a.tdg\" \"sub/b.tdg\")), a.tdg, sub/b.tdg and archive/old.tdg; boundary-absent is true when the boundary occurs in no file; sha-ok is true when every X-Sha256 matches its part body")
+   (fixture "missing root" :input (:root "tests/data/t4/absent") :expected-error FileNotFoundError)))
+
+;; ---------------------------------------------------------------- views
+(build-module c-views
+  (wt-docs)
+  ("F-gloss-07")
+  (:description "Graph views of the model or plan in Mermaid, DOT and ASCII, sharing node ids across views."
+   :signature (-> (bundle :source ModelOrPlan :view Sym) (bundle :text Str))
+   :invariants ("Nodes = every form of the view's heads (contract for contract-hierarchy; why, what, how, contract for why-chain; Plan tasks for build-dag), with or without edges."
+                "Views: contract-hierarchy (edge parent -> child from :hierarchy contains), build-dag (nodes are the keys of Plan.tasks; edge src -> dst for each Edge of Plan.edges, dst depending on src; tasks grouped in one subgraph per Task.chunk; Plan as c-plan defines it), why-chain (edge node -> each id in its :for, over why, what, how and contract forms)."
+                "graph-of(source, view) -> Graph(nodes: tuple[str] sorted, edges: tuple[(str,str)] sorted, groups: tuple[(str, tuple[str])] sorted); the three renderers only format a Graph."
+                "Node id = the form id with every character outside [A-Za-z0-9_] replaced by _; the label is the original id; the same form gets the same node id in every view."
+                "Two ids mapping to one node id: graph-of raises ViewError VW001 (subject = node id)."
+                "build-dag uses the Plan given; adapters pass derive-plan(...)[0]."
+                "Unknown view or wrong source type for the view raises ValueError."
+                "mermaid: 'graph TD', then '  NODE[\"LABEL\"]' per node, '  subgraph G' ... '  end' per group, '  A --> B' per edge; dot: 'digraph VIEW {' with VIEW's - as _, '  NODE [label=\"LABEL\"];', '  subgraph cluster_G { ... }', '  A -> B;', '}'; ascii: depth-first indented tree, two spaces per level, roots sorted, a node seen again printed as 'LABEL (see above)'. Every output ends with one newline.")
+   :side-effects (none))
+  (f-graph-of f-mermaid f-dot f-ascii)
+  "tests/t4/test_views.py"
+  ("src/taskdagger/views.hy" "tests/adapters/views.hy"))
+
+(fn-contract f-graph-of
+  (wt-docs)
+  (:signature "graph-of(source: Model|Plan, view: str) -> Graph"
+   :side-effects (none)
+   :entry "tests.adapters.views:graph-of-text"
+   :description "adapter loads :text with load-texts (derive-plan(...)[0] when view is build-dag) and returns the Graph")
+  ((fixture "why chain" :input (:text "(why w :term a :text \"x\") (what t :term b :for (w) :text \"y\")" :view "why-chain") :expected-output (Graph :nodes ("t" "w") :edges (("t" "w")) :groups ()))
+   (fixture "unknown view" :input (:text "(why w :term a :text \"x\")" :view "pie") :expected-error ValueError)))
+
+(fn-contract f-mermaid
+  (wt-docs)
+  (:signature "mermaid(source: Model|Plan, view: str) -> str"
+   :side-effects (none)
+   :entry "tests.adapters.views:view-of-text"
+   :description "adapter loads :text and calls the renderer named by :fmt (default mermaid)")
+  ((fixture "hierarchy" :input (:text "(contract c-a :level module :maturity provisional :hierarchy (contains f-b)) (contract f-b :level function :maturity provisional)" :view "contract-hierarchy") :expected-output "graph TD\n  c_a[\"c-a\"]\n  f_b[\"f-b\"]\n  c_a --> f_b\n")
+   (fixture "id collision" :input (:text "(why a-b :term x :text \"x\") (why a_b :term y :text \"y\")" :view "why-chain") :expected-error (ViewError "VW001"))))
+
+(fn-contract f-dot
+  (wt-docs)
+  (:signature "dot(source: Model|Plan, view: str) -> str"
+   :side-effects (none)
+   :entry "tests.adapters.views:view-of-text")
+  ((fixture "hierarchy" :input (:fmt "dot" :text "(contract c-a :level module :maturity provisional :hierarchy (contains f-b)) (contract f-b :level function :maturity provisional)" :view "contract-hierarchy") :expected-output "digraph contract_hierarchy {\n  c_a [label=\"c-a\"];\n  f_b [label=\"f-b\"];\n  c_a -> f_b;\n}\n")
+   (fixture "plan view on a model" :input (:fmt "dot" :text "(why w :term a :text \"x\")" :view "build-dag" :no-plan true) :expected-error ValueError :notes "adapter passes the Model itself, not a Plan")))
+
+(fn-contract f-ascii
+  (wt-docs)
+  (:signature "ascii(source: Model|Plan, view: str) -> str"
+   :side-effects (none)
+   :entry "tests.adapters.views:view-of-text")
+  ((fixture "hierarchy" :input (:fmt "ascii" :text "(contract c-a :level module :maturity provisional :hierarchy (contains f-b)) (contract f-b :level function :maturity provisional)" :view "contract-hierarchy") :expected-output "c-a\n  f-b\n")
+   (fixture "unknown view" :input (:fmt "ascii" :text "(why w :term a :text \"x\")" :view "pie") :expected-error ValueError)))
+
+;; ---------------------------------------------------------------- cite
+(build-module c-cite
+  (wt-cite)
+  ("F-cite-01")
+  (:description "Checks that each claim's quote appears verbatim at its url or local file, with an injectable fetcher and an s-expression cache. c-base evaluates a (cite ...) form by calling match-quote, so citations run as functions (dc-redo-core)."
+   :signature (-> (bundle :model Model :fetch Fetcher :cache Path :now Str) (bundle :results CiteResultList :diagnostics DiagList))
+   :invariants ("CiteResult(claim: str, source: str, verdict: 'ok'|'mismatch'|'blocked'|'unreachable'|'missing-file', detail: str) frozen; one CiteResult per well-formed cite, in suite order; a Q005 cite yields a diagnostic and no CiteResult."
+                "Matching: both texts have every whitespace run collapsed to one space and are stripped; the quote must be a substring; no case folding."
+                "Local cites resolve with resolve-in-root against the suite root; a path escaping the root or absent gives missing-file, detail 'no such file'."
+                "fetch(url) -> (status: int, text: str), raising OSError on network failure; build-request(url) builds the urllib Request with User-Agent 'taskdagger-cite/3', no cookies, no personal data, and raises ValueError unless the scheme is http or https; default-fetch sends build-request(url) through the injected opener with a 20 second timeout."
+                "verify-claims raises TypeError before any work when fetch is not callable."
+                "Verdicts for urls: OSError -> unreachable (detail = exception class name); status 401, 403 or 429 -> blocked (detail 'http STATUS'); status 200 whose text lacks the quote but contains, case-insensitively, one of ('captcha' 'cf-chl' 'just a moment' 'enable javascript') -> blocked (detail 'bot page'); other non-200 -> unreachable (detail 'http STATUS'); quote found -> ok (detail ''); else mismatch (detail 'quote not found')."
+                "Freshness (dc-cite-freshness): every url cite is fetched on every run; the cache never replaces a fetch."
+                "Cache (no JSON): when cache is a path, an s-expression file of (cite-verdict SOURCE QUOTE :verdict V :detail D :at T) forms, one per SOURCE + QUOTE, holding {verdict, detail, at}; each ok or mismatch verdict is written to it with atomic-write, at = now; when a fetch raises OSError and an entry exists, the verdict is unreachable with detail 'EXC; last VERDICT at AT'; default location ROOT/RECORDS/cite-cache.tdg, RECORDS = c-tree records-dir(root) (cv-records)."
+                "Diagnostics, subject = claim id: Q001 missing-file (error), Q002 mismatch (error), Q003 blocked (warning), Q004 unreachable (warning), Q005 cite with both :url and :file or neither (error, no fetch made)."
+                "Fixtures never touch the network: tests inject a fake fetcher.")
+   :side-effects (reads-files writes-files network))
+  (f-verify-claims f-match-quote f-build-request f-default-fetch)
+  "tests/t4/test_cite.py"
+  ("src/taskdagger/cite.hy" "tests/adapters/cite.hy"))
+
+(fn-contract f-match-quote
+  (wt-cite)
+  (:signature "match-quote(quote: str, text: str) -> bool"
+   :side-effects (none)
+   :entry "taskdagger.cite:match-quote")
+  ((fixture "whitespace normalised" :input (:quote "one tree,  many" :text "x one tree,\n many y") :expected-output true)
+   (fixture "case matters" :input (:quote "One" :text "one") :expected-output false)
+   (fixture "quote must be a string" :input (:quote nil :text "x") :expected-error TypeError)))
+
+(fn-contract f-verify-claims
+  (wt-cite)
+  (:signature "verify-claims(model: Model, fetch: Callable = default-fetch, cache: str|None = None, now: str|None = None) -> tuple[list[CiteResult], list[Diagnostic]]"
+   :side-effects (reads-files writes-files network)
+   :entry "tests.adapters.cite:verify-with-fake"
+   :description "adapter loads :root (or :text with root tests/data/t4/cite-suite), builds a fake fetcher from :pages ((url status text) ...), counts its calls, and returns (:verdicts ((claim verdict) ...) :codes (codes...) :fetches N); :twice runs it twice with one temp cache and returns the second run; :fail-second makes the second run's fetcher raise OSError")
+  ((fixture "url ok and mismatch" :input (:text "(claim c1 :text \"t\" :cites ((cite :url \"https://a.test/x\" :quote \"hello world\"))) (claim c2 :text \"t\" :cites ((cite :url \"https://a.test/x\" :quote \"absent\")))" :pages (("https://a.test/x" 200 "say hello\n  world"))) :expected-output (:codes ("Q002") :fetches 2 :verdicts (("c1" "ok") ("c2" "mismatch"))))
+   (fixture "blocked and bot page" :input (:text "(claim c1 :text \"t\" :cites ((cite :url \"https://b.test\" :quote \"q\"))) (claim c2 :text \"t\" :cites ((cite :url \"https://c.test\" :quote \"q\")))" :pages (("https://b.test" 403 "") ("https://c.test" 200 "Just a moment..."))) :expected-output (:codes ("Q003" "Q003") :fetches 2 :verdicts (("c1" "blocked") ("c2" "blocked"))))
+   (fixture "local files" :input (:text "(claim c1 :text \"t\" :cites ((cite :file \"notes.md\" :quote \"alpha beta\"))) (claim c2 :text \"t\" :cites ((cite :file \"gone.md\" :quote \"x\")))") :expected-output (:codes ("Q001") :fetches 0 :verdicts (("c1" "ok") ("c2" "missing-file"))) :notes "cite-suite holds notes.md containing the line 'alpha   beta gamma'")
+   (fixture "cached ok still refetched" :input (:twice true :text "(claim c1 :text \"t\" :cites ((cite :url \"https://a.test/x\" :quote \"hi\")))" :pages (("https://a.test/x" 200 "hi"))) :expected-output (:codes () :fetches 1 :verdicts (("c1" "ok"))))
+   (fixture "fetch failure falls back to cache as unreachable" :input (:twice true :fail-second true :text "(claim c1 :text \"t\" :cites ((cite :url \"https://a.test/x\" :quote \"hi\")))" :pages (("https://a.test/x" 200 "hi"))) :expected-output (:codes ("Q004") :fetches 1 :verdicts (("c1" "unreachable"))))
+   (fixture "both url and file" :input (:text "(claim c1 :text \"t\" :cites ((cite :url \"https://a.test\" :file \"notes.md\" :quote \"q\")))" :pages ()) :expected-output (:codes ("Q005") :fetches 0 :verdicts ()))
+   (fixture "fetch must be callable" :input (:text "(claim c1 :text \"t\" :cites ((cite :file \"notes.md\" :quote \"q\")))" :fetch 5) :expected-error TypeError)))
+
+(fn-contract f-build-request
+  (wt-cite)
+  (:signature "build-request(url: str) -> urllib.request.Request; raises ValueError unless the scheme is http or https"
+   :side-effects (none)
+   :entry "tests.adapters.cite:request-user-agent"
+   :description "adapter calls build-request and returns the Request's User-Agent header")
+  ((fixture "user agent" :input (:url "https://x.test") :expected-output "taskdagger-cite/3")
+   (fixture "scheme refused" :input (:url "file:///etc/passwd") :expected-error ValueError)
+   (fixture "empty url refused" :input (:url "") :expected-error ValueError)))
+
+(fn-contract f-default-fetch
+  (wt-cite)
+  (:signature "default-fetch(url: str, timeout: int = 20, opener: Callable = urllib.request.urlopen) -> tuple[int, str]; sends build-request(url)"
+   :side-effects (network)
+   :entry "tests.adapters.cite:default-fetch-fake"
+   :description "adapter injects an opener that records the request and answers :status with :body, or raises OSError when :fail is true; returns (:status N :text T :ua UA)")
+  ((fixture "injected opener" :input (:url "https://x.test" :status 200 :body "hi") :expected-output (:status 200 :text "hi" :ua "taskdagger-cite/3"))
+   (fixture "network failure propagates" :input (:url "https://x.test" :fail true) :expected-error OSError)))
+
+;; ---------------------------------------------------------------- schema export
+(build-module c-schema-export
+  (wt-schema)
+  ("F-schema-export-01")
+  (:description "Exports the vocabulary as s-expression schema forms, one per head, plus the legacy dag.json shape as data, and validates any node against them. No JSON is emitted (dc-json-ban, dc-redo-core)."
+   :signature (-> (bundle :vocab Vocab) (bundle :schema Node))
+   :invariants ("export-schema(vocab) returns (schema VERSION (form-schema HEAD :args (TYPE ...) :rest TYPE :fields ((field NAME :type TYPE :required BOOL) ...)) ... (legacy-shape dag-json ...)), heads in sorted order, written canonically; same vocab, same bytes."
+                "Types are the vocab type expressions unchanged (sym str int bool kw any id sexpr gloss, (enum ...), (list T), (ref H ...), (form H ...), (or T ...)), so the schema is read by the same reader as the tree and evaluated like any tree form."
+                "legacy-shape dag-json lists, with the legacy key names, the keys of dag-json (epic, tasks, chunks, contracts; required tasks), dag-task (id required; description name test_path dependencies output_artifacts), dag-chunk (id required; name members) and dag-contract (id required; type contract_maturity name scope contract_hash verification_strategy blocking parties definition stub provenance fixtures); unknown keys allowed, since the bridge keeps them in :legacy."
+                "validate-form(schema, node) -> list[str] of 'PATH: reason' sorted, [] when valid, with the c-vocab check-form rules (head known, positional types, keyword pairs, required fields). validate-legacy(schema, data) checks a bridge-decoded legacy dict against legacy-shape with reasons 'missing required key NAME' and 'expected TYPE'. PATH is a slash path, \"\" for the root.")
+   :side-effects (none))
+  (f-export-schema f-validate-form)
+  "tests/t4/test_schema_export.py"
+  ("src/taskdagger/schema_export.hy" "tests/adapters/schema_export.hy"))
+
+(fn-contract f-export-schema
+  (wt-schema)
+  (:signature "export-schema(vocab: Vocab) -> Node"
+   :side-effects (none)
+   :entry "tests.adapters.schema_export:schema-of-vocab"
+   :description "adapter loads :paths with load-vocab and returns the canonical text of the form-schema named :head, or the sorted heads when :head is absent")
+  ((fixture "heads" :input (:paths ("tests/data/t4/mini-vocab.tdg")) :expected-output ("option") :notes "mini-vocab: (vocab mini :version \"1\") (form option :layer meta :args (sym) :fields ((field reason :type str :required true)))")
+   (fixture "option schema" :input (:paths ("tests/data/t4/mini-vocab.tdg") :head "option") :expected-output "(form-schema option :args (sym) :rest nil :fields ((field reason :type str :required true)))")
+   (fixture "not a vocab" :input (:vocab 5) :expected-error TypeError :notes "adapter passes the value straight to export-schema")))
+
+(fn-contract f-validate-form
+  (wt-schema)
+  (:signature "validate-form(schema: Node, node: Node) -> list[str]"
+   :side-effects (none)
+   :entry "tests.adapters.schema_export:validate-mini"
+   :description "adapter exports mini-vocab and validates :text read with read-text")
+  ((fixture "valid form" :input (:text "(option x :reason \"r\")") :expected-output ())
+   (fixture "missing required field" :input (:text "(option x)") :expected-output ("option: missing required field reason"))
+   (fixture "unknown head" :input (:text "(frob x)") :expected-output (": unknown head frob"))
+   (fixture "schema not a schema" :input (:schema 5 :text "(option x :reason \"r\")") :expected-error TypeError)))
+
+(build-module c-derive
+  (wt-tree wt-docs)
+  ("F-tree-03" "F-gloss-03" "F-rules-01")
+  (:description "Renders the views the root declares (feature inventory, build errata, plan summary, gate sweep, prose) from the tree, writes them, and checks them byte for byte. Nothing in a view is authored; edit the tree instead."
+   :signature (-> (bundle :root Str) (bundle :views StrMap :diagnostics DiagList))
+   :invariants ("kind template renders the template form the view names, as the vocab template doc states: (md STR) a literal block; (rule ID) the rule's :text verbatim as one block (dc-redo-final); (use-rule ID) the :text of a rule of any template verbatim as one block, which is no placement, so one rule's wording serves two documents without a copy (dc-fix6-b); template-text(model, tid) is render-template of TID when the model holds template TID, else None; (section STR BLOCK ...) a '## STR' line and its blocks; (rules) one '- TEXT' line per rule whose :in is the template and :section the enclosing heading, :status restored, told or type0 and not placed by a (rule ID), in tree order; empty blocks are dropped, the rest joined by one empty line, ending in one newline. A template view has no generated-by header line (a skill doc must start with its front matter); check-views compares it byte for byte like any view. A view path may climb to the package root (../skill/...). The skill docs and the v2-wash prompt are template views declared on taskdagger's root."
+                "Human-facing docs are generated only: README, walkthrough, scenarios, status and summary docs are template views, and no view kind takes hand-written prose. Kind template is rendered by its block language as the first invariant states (md, rule, section, rules); rendering evaluates nothing. The c-derive generator (registered by the caller with the other generators) renders every :views entry, so views are expansion outputs. check-views has one spec, check-views(root) below: each declared view compared directly with its rendering; it takes no generators."
+                "render-view(model, kind, checks=(), template=None) returns a str for kinds features, errata, plan-summary, gate-sweep and template, and render-docs(model, \"human\") (a dict of relative path -> text) for kind docs; template is the view's :template id and kind template without one raises ValueError; any other kind raises ValueError. Output depends only on the model, checks and template: no clock, no paths."
+                "Every str view has the c-render line 1 ('<!-- generated by taskdagger from suite DIGEST; do not edit -->') and an empty line 2, uses \\n line ends, no trailing spaces, and ends with one newline."
+                "features: '# Feature inventory', a blank line; then for each :bucket in first-seen tree order '## BUCKET', a blank line, '| fid | feature | status | change | sources | note | by |', '|---|---|---|---|---|---|---|', one row per feature of that bucket in tree order (sources joined by ', '; note = :reason when status is out, else :note, else empty; a | inside a cell is written \\|), and a blank line; then '## Decisions on conflicts and vague items', a blank line, and 'N. TEXT' per inventory-decision in tree order."
+                "errata: '# Build errata', a blank line, then for each decision with :errata in tree order each str entry as '- TEXT' and each list entry as one '  - TEXT' line per str."
+                "plan-summary: '# Plan summary', a blank line, 'Project: ID: DESCRIPTION' from the project contract's :interface, a blank line, 'Tiers in wave order:' and one '- WAVE. TIER: MEMBER ...' line per tier (WAVE = 1-based index of its top-level ordering step, members in the tier's ordering), a blank line, 'Build units: N' (the derive-plan task count), a blank line, 'Conventions:' and one '- ID: RULE' line per convention in tree order; then, when the root has :outputs, a blank line, 'Generated outputs:', a blank line, '| output | path | generator | drift check | interim tool | until |', '|---|---|---|---|---|---|' and one row per output in tree order (empty cell for an absent field)."
+                "gate-sweep: '# Gate sweep', a blank line, '| item | count |', '|---|---|', rows files reached, addressable ids, contracts, fixtures, features in, features out, build units, tiers; a blank line; '## Check results', a blank line, then '- CODE SEVERITY: N' per distinct code in checks sorted by code, or 'No diagnostics.' when checks is empty."
+                "rendered(root) -> (views, docs-dirs) is every declared view's root-relative path -> text plus the docs view directories; write-views writes it, check-views compares it and the c-derive generator returns it. It loads the suite with c-expand load-expanded (dc-reneg-build6), so contracts written as project macro calls are seen like any other."
+                "write-views(root) loads the suite with c-expand load-expanded, runs c-lint lint with the load diagnostics to get gate-sweep's checks (load diagnostics plus lint diagnostics), renders every :views entry of the root and writes it with atomic-write under ROOT (a docs view writes each render-docs file under its directory); it returns the written root-relative paths sorted."
+                "check-views(root) diagnostics, subject = root-relative path: D010 view file missing, D011 view stale (bytes differ from its rendering), D012 an .md file under a docs view directory that the rendering does not produce. A root without :views gives ()."
+                "Test suite tests/data/t4/views: suite.tdg (header :contains (\"f.tdg\") :views ((view \"F.md\" :render features) (view \"E.md\" :render errata))); f.tdg holds two features in buckets a and b, one inventory-decision and one decision with :errata (\"x\" (\"y\")); F.md and E.md are created by write-views in the adapters' temp copies only.")
+   :side-effects (reads-files writes-files))
+  (f-render-view f-write-views f-check-views f-rendered)
+  "tests/t4/test_derive.py"
+  ("src/taskdagger/derive.hy" "tests/adapters/derive.hy"))
+
+(fn-contract f-render-view
+  (wt-docs)
+  (:signature "render-view(model: Model, kind: str, checks: list[Diagnostic] = (), template: str|None = None) -> str|dict[str, str]"
+   :side-effects (none)
+   :entry "tests.adapters.derive:view-body"
+   :description "adapter loads :text with load-texts, renders :kind and returns the text without its first two lines")
+  ((fixture "errata body" :input (:kind "errata" :text "(suite s :title \"t\" :version \"1\" :status draft) (decision d1 :chose a :over ((option b :reason \"r\")) :why \"w\" :errata (\"x\" (\"y\" \"z\")) :by inferred)") :expected-output "# Build errata\n\n- x\n  - y\n  - z\n")
+   (fixture "features grouped by bucket" :input (:kind "features" :text "(suite s :title \"t\" :version \"1\" :status draft) (feature \"F-a-01\" :bucket a :status in :change new :text \"A\" :sources (\"S1\") :by inferred) (inventory-decision 1 :text \"D\" :by inferred)") :expected-output "# Feature inventory\n\n## a\n\n| fid | feature | status | change | sources | note | by |\n|---|---|---|---|---|---|---|\n| F-a-01 | A | in | new | S1 |  | inferred |\n\n## Decisions on conflicts and vague items\n\n1. D\n")
+   (fixture "template with rules" :input (:kind "template" :template "t1" :whole true :text "(suite s :title \"t\" :version \"1\" :status draft) (template t1 :path \"d.md\" (md \"# D\") (section \"A\" (md \"Intro.\") (rules))) (rule r1 :text \"Do x.\" :roles (type1) :in t1 :section \"A\" :status restored :by inferred) (rule r2 :text \"Said.\" :roles (type1) :in t1 :section \"A\" :status carried :by inferred)") :expected-output "# D\n\n## A\n\nIntro.\n\n- Do x.\n" :notes "adapter: with :whole true it returns the whole rendering (template views have no header) and passes :template as the view's template")
+   (fixture "template kind needs a template id" :input (:kind "template" :text "(suite s :title \"t\" :version \"1\" :status draft)") :expected-error ValueError)
+   (fixture "unknown kind" :input (:kind "poster" :text "(suite s :title \"t\" :version \"1\" :status draft)") :expected-error ValueError)))
+
+(fn-contract f-write-views
+  (wt-docs)
+  (:signature "write-views(root: str) -> list[str]"
+   :side-effects (reads-files writes-files)
+   :entry "tests.adapters.derive:write-views-tmp"
+   :description "adapter copies :root to a temp dir, runs write-views there and returns the paths")
+  ((fixture "writes declared views" :input (:root "tests/data/t4/views") :expected-output ("E.md" "F.md"))
+   (fixture "missing root" :input (:root "tests/data/t4/absent") :expected-error FileNotFoundError)))
+
+(fn-contract f-check-views
+  (wt-docs)
+  (:signature "check-views(root: str) -> list[Diagnostic]"
+   :side-effects (reads-files)
+   :entry "tests.adapters.derive:check-views-tmp"
+   :description "adapter copies :root to a temp dir, runs write-views, applies :mutate ((edit P) changes P, (delete P) removes P), then check-views")
+  ((fixture "fresh" :input (:root "tests/data/t4/views") :expected-output ())
+   (fixture "stale view" :input (:root "tests/data/t4/views" :mutate (edit "F.md")) :expected-output ((Diagnostic :code "D011" :severity error :subject "F.md")))
+   (fixture "missing view" :input (:root "tests/data/t4/views" :mutate (delete "E.md")) :expected-output ((Diagnostic :code "D010" :severity error :subject "E.md")))
+   (fixture "missing root" :input (:root "tests/data/t4/absent") :expected-error FileNotFoundError)))
+
+(fn-contract f-rendered
+  (wt-docs)
+  (:signature "rendered(root: str) -> tuple[dict[str, str], list[str]]"
+   :side-effects (reads-files)
+   :entry "tests.adapters.derive:rendered-units"
+   :description "adapter calls rendered and returns (:paths SORTED :units LINES): the rendered paths and every view line that starts with 'Build units' or '- 1.'")
+  ((fixture "contracts written as macro calls" :input (:root "tests/data/t1/macro-contracts") :expected-output (:paths ("P.md") :units ("- 1. c-m: f-a f-b" "Build units: 2")) :notes "the suite declares one plan-summary view; every contract in it exists only as a project macro call")
+   (fixture "missing root" :input (:root "tests/data/t4/absent") :expected-error FileNotFoundError)))
+
+;; ---------------------------------------------------------------- tier integration
+(integration i-t4-docs
+  (wt-docs wt-cite wt-schema wt-tree)
+  ()
+  (:description "Integration over real files (adapter runs the step named by :step in a temp copy): render taskdagger's own suite, re-render and byte-check; tamper one file and see D002; export the core vocabulary schema and validate a sample; verify the local-file cites in design/spec.tdg. The suite root is design/ (dc-suite-root)."
+   :side-effects (reads-files writes-files)
+   :entry "tests.adapters.t4_docs:integration")
+  ((fixture "own docs fresh" :input (:step "render-check" :root "design") :expected-output ())
+   (fixture "own docs deterministic" :input (:step "render-twice-equal" :root "design") :expected-output true)
+   (fixture "tamper detected" :input (:step "tamper" :root "design" :file "glossary.md") :expected-output ((Diagnostic :code "D002" :severity error :subject "glossary.md")))
+   (fixture "core schema validates own forms" :input (:step "schema-sample" :sample "(why w1 :term t :text \"x\")") :expected-output () :notes "adapter validates the sample form with validate-form against the exported core schema")
+   (fixture "own suite as dag.json validates" :input (:step "schema-dag" :root "design") :expected-output () :notes "adapter loads design/, converts it to legacy dag-json data with the bridge's tree-to-json (injected by the adapter) and checks the result with validate-legacy against legacy-shape dag-json")
+   (fixture "spec local cites hold" :input (:step "cite-local" :root "design") :expected-output () :notes "runs verify-claims with a fetcher that raises on any call; design/spec.tdg has only :file cites, resolved against design/ (inventory in design/inventory)")
+   (fixture "own glosses pass STE" :input (:step "ste-own" :root "design") :expected-output () :notes "renders every :gloss in design/ and runs ste-check; only error diagnostics are returned")
+   (fixture "own views fresh" :input (:step "views-check" :root "design") :expected-output () :notes "c-derive check-views over design/ itself; every view the root declares (FEATURES.md, errata.md, plan-summary.md, gate-sweep.md, prose/) equals its rendering byte for byte (dc-prose-view)"))
+  "tests/t4/test_integration_docs.py"
+  ("tests/t4/test_integration_docs.py" "tests/adapters/t4_docs.hy"))

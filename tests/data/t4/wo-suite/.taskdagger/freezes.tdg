@@ -1,0 +1,5 @@
+(freeze c-dep :at "2026-12-24T00:00:00Z" :by "tools/migrate_maturity.py" :content "b71e6d7abbe22b62fd5362363284f3ed12de2ed5ebde114cbd85ffeb2c14c778" :hash "2c59705d3e88f6f745b2ae423438264cf430537f607c6c461bb83dfea16f96da" :recipe 2)
+(freeze c-leaf :at "2026-12-24T00:00:00Z" :by "tools/migrate_maturity.py" :content "6354c195012aff410da160b313f87fefa4d3963ee53b4f3c5731252849099ec4" :hash "020cc49fb8a847083b1ecf80ec578ca612601b748959b585b912d824d0d8ab82" :recipe 2)
+(freeze c-m :at "2026-12-24T00:00:00Z" :by "tools/migrate_maturity.py" :content "e8557f0c505b372e9669ff506cd041cdb69324296d5120dfea8f7928525e602a" :hash "aedcf8b5673ca97f756168e5895d28368bd6887f3734a8d89a0f528924e4ddd3" :recipe 2)
+(freeze c-p :at "2026-12-24T00:00:00Z" :by "tools/migrate_maturity.py" :content "7abfe6e5231ae825980b4ceb296ddee92d093e577fc0dbd2839f073f9901a3ac" :hash "aedcf8b5673ca97f756168e5895d28368bd6887f3734a8d89a0f528924e4ddd3" :recipe 2)
+(freeze c-washed :at "2026-12-24T00:00:00Z" :by "tools/migrate_maturity.py" :content "b9d1f877b2296d01f5341f4c2c676cb2f6a042649c5c150dec05e6385dbb54f1" :hash "6ad4d4966b23f9c2e84d279ae1e9969011d49263bcb6aeda19b9b7f953fc4f3b" :recipe 2)

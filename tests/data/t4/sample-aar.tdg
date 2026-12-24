@@ -1,0 +1,4 @@
+(aar-abandonment ab-sample :subject c-aar :generated-at "2026-12-22T00:00:00Z" :harness "cli"
+  :reason "Integration sample." :state-left "Nothing half done." :findings (fd1))
+(finding fd1 :text "A placeholder marker was left in suite text." :shape "placeholder value left in a frozen artifact"
+  :detector "TODO|FIXME" :severity error :files ("*.tdg"))

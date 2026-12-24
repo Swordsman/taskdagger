@@ -1,0 +1,10 @@
+(suite s :title "t" :version "1" :status draft)
+(contract c-p :level project
+  :hierarchy (contains c-m1)
+  :ordering (sequence c-m1))
+(contract c-m1 :level module
+  :hierarchy (contains f-a))
+(contract f-a :level function :maturity provisional
+  :task (task :kind build :test-path "tests/test_f_a.py" :artifacts ("src/f-a.hy")))
+(contract f-z :level function
+  :task (task :kind build :test-path "tests/test_f_z.py" :artifacts ("src/f-z.hy")))

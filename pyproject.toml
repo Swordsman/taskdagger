@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "taskdagger"
+version = "3.0.0"
+description = "Contract-based task DAG toolchain"
+requires-python = ">=3.9"
+dependencies = ["hy==1.3.1"]
+
+[project.optional-dependencies]
+test = ["pytest"]
+
+[project.scripts]
+taskdagger = "taskdagger.cli:main"
+multiedit = "taskdagger.multiedit:main"
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+taskdagger = ["*.hy", "**/*.hy", "vocab/*.tdg", "templates/*.md", "wash_presets/*.md"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--import-mode=importlib"

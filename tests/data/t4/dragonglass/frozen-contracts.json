@@ -1,0 +1,2638 @@
+[
+  {
+    "id": "contract-rest-notes-list",
+    "name": "rest notes list",
+    "type": "interface",
+    "from": "backend.rest.notes-list",
+    "to": "frontend.editor.core",
+    "parties": {
+      "provider": "backend.rest.notes-list",
+      "consumers": [
+        "frontend.editor.core",
+        "glue.docs.openapi"
+      ]
+    },
+    "maturity": "frozen",
+    "contract_maturity": "frozen",
+    "scope": "boundary",
+    "type_signature": {
+      "output": "Paginated note metadata list, sorted modified_at desc",
+      "input": "Optional query params limit/offset/tag/modified_since"
+    },
+    "definition": {
+      "language": "natural",
+      "description": "Paginated note metadata list, sorted modified_at desc",
+      "signature": "GET /api/notes?limit={int 1..500 =50}&offset={int>=0 =0}&tag={string}&modified_since={ISO8601Z}\n-> 200 {\"notes\": [{\"path\": str, \"title\": str, \"tags\": [str], \"created_at\": ISO8601Z, \"modified_at\": ISO8601Z, \"size_bytes\": int}], \"total\": int, \"limit\": int, \"offset\": int}",
+      "invariants": [
+        "Paths are vault-relative POSIX with .md extension (conv-paths)",
+        "total is the unpaginated match count; len(notes) <= limit",
+        "title = frontmatter title if present else basename without .md",
+        "tags normalized per conv-tags; timestamps UTC 'Z' second precision (conv-timestamps)",
+        "Sorted modified_at desc, tie-break path asc"
+      ],
+      "side_effects": [
+        "none (read-only)"
+      ]
+    },
+    "invariants": [
+      "Paths are vault-relative POSIX with .md extension (conv-paths)",
+      "total is the unpaginated match count; len(notes) <= limit",
+      "title = frontmatter title if present else basename without .md",
+      "tags normalized per conv-tags; timestamps UTC 'Z' second precision (conv-timestamps)",
+      "Sorted modified_at desc, tie-break path asc"
+    ],
+    "side_effects": [
+      "none (read-only)"
+    ],
+    "fixtures": [
+      {
+        "label": "happy-list-page",
+        "input": {
+          "method": "GET",
+          "url": "/api/notes?limit=2",
+          "state": "store contains ideas.md (modified 2026-08-01T12:00:00Z), daily/2026-08-01.md (modified 2026-08-01T09:30:00Z), archive/old.md (modified 2026-07-01T08:00:00Z)"
+        },
+        "expected_output": {
+          "status": 200,
+          "body": {
+            "notes": [
+              {
+                "path": "ideas.md",
+                "title": "Ideas",
+                "tags": [
+                  "project/dragonglass"
+                ],
+                "created_at": "2026-07-30T10:00:00Z",
+                "modified_at": "2026-08-01T12:00:00Z",
+                "size_bytes": 120
+              },
+              {
+                "path": "daily/2026-08-01.md",
+                "title": "2026-08-01",
+                "tags": [],
+                "created_at": "2026-08-01T09:30:00Z",
+                "modified_at": "2026-08-01T09:30:00Z",
+                "size_bytes": 64
+              }
+            ],
+            "total": 3,
+            "limit": 2,
+            "offset": 0
+          }
+        },
+        "auto_generated": false
+      },
+      {
+        "label": "happy-tag-filter",
+        "input": {
+          "method": "GET",
+          "url": "/api/notes?tag=project/dragonglass",
+          "state": "same store"
+        },
+        "expected_output": {
+          "status": 200,
+          "body": {
+            "notes": [
+              {
+                "path": "ideas.md",
+                "title": "Ideas",
+                "tags": [
+                  "project/dragonglass"
+                ],
+                "created_at": "2026-07-30T10:00:00Z",
+                "modified_at": "2026-08-01T12:00:00Z",
+                "size_bytes": 120
+              }
+            ],
+            "total": 1,
+            "limit": 50,
+            "offset": 0
+          }
+        },
+        "auto_generated": false
+      },
+      {
+        "label": "error-limit-range",
+        "input": {
+          "method": "GET",
+          "url": "/api/notes?limit=501"
+        },
+        "expected_error": {
+          "status": 400,
+          "body": {
+            "error": {
+              "code": "invalid_request",
+              "message": "limit must be between 1 and 500"
+            }
+          }
+        },
+        "auto_generated": false
+      }
+    ],
+    "verification_strategy": "test_assertion",
+    "blocking": true,
+    "contract_hash": "818fe7ab51768056",
+    "notes": ""
+  },
+  {
+    "id": "contract-rest-note-get",
+    "name": "rest note get",
+    "type": "interface",
+    "from": "backend.rest.note-get",
+    "to": "frontend.editor.core",
+    "parties": {
+      "provider": "backend.rest.note-get",
+      "consumers": [
+        "frontend.editor.core",
+        "glue.docs.openapi",
+        "glue.qa.backend-harness"
+      ]
+    },
+    "maturity": "frozen",
+    "contract_maturity": "frozen",
+    "scope": "boundary",
+    "type_signature": {
+      "output": "Full note: parsed frontmatter object, markdown body without the frontmatter block, backlinks",
+      "input": "URL path segment: vault-relative note path (URL-encoded), .md extension required"
+    },
+    "definition": {
+      "language": "natural",
+      "description": "Full note: parsed frontmatter object, markdown body without the frontmatter block, backlinks",
+      "signature": "GET /api/notes/{path}\n-> 200 {\"path\": str, \"title\": str, \"frontmatter\": object, \"body\": str, \"tags\": [str], \"backlinks\": [{\"path\": str, \"title\": str}], \"created_at\": ISO8601Z, \"modified_at\": ISO8601Z}",
+      "invariants": [
+        "frontmatter is {} when the note has none; body never contains the frontmatter block",
+        "serialize(frontmatter, body) reproduces the on-disk file byte-identically (conv-frontmatter-roundtrip)",
+        "backlinks sorted by path asc; only resolved links included",
+        "404 note_not_found for unknown paths; 400 invalid_path for traversal/non-md"
+      ],
+      "side_effects": [
+        "none (read-only)"
+      ]
+    },
+    "invariants": [
+      "frontmatter is {} when the note has none; body never contains the frontmatter block",
+      "serialize(frontmatter, body) reproduces the on-disk file byte-identically (conv-frontmatter-roundtrip)",
+      "backlinks sorted by path asc; only resolved links included",
+      "404 note_not_found for unknown paths; 400 invalid_path for traversal/non-md"
+    ],
+    "side_effects": [
+      "none (read-only)"
+    ],
+    "fixtures": [
+      {
+        "label": "happy-get-note",
+        "input": {
+          "method": "GET",
+          "url": "/api/notes/ideas.md",
+          "state": "ideas.md = '---\\ntitle: Ideas\\ntags: [project/dragonglass]\\n---\\n# Ideas\\nSee [[daily/2026-08-01]].\\n'; daily/2026-08-01.md links to [[ideas]]"
+        },
+        "expected_output": {
+          "status": 200,
+          "body": {
+            "path": "ideas.md",
+            "title": "Ideas",
+            "frontmatter": {
+              "title": "Ideas",
+              "tags": [
+                "project/dragonglass"
+              ]
+            },
+            "body": "# Ideas\nSee [[daily/2026-08-01]].\n",
+            "tags": [
+              "project/dragonglass"
+            ],
+            "backlinks": [
+              {
+                "path": "daily/2026-08-01.md",
+                "title": "2026-08-01"
+              }
+            ],
+            "created_at": "2026-07-30T10:00:00Z",
+            "modified_at": "2026-08-01T12:00:00Z"
+          }
+        },
+        "auto_generated": false
+      },
+      {
+        "label": "error-not-found",
+        "input": {
+          "method": "GET",
+          "url": "/api/notes/missing.md"
+        },
+        "expected_error": {
+          "status": 404,
+          "body": {
+            "error": {
+              "code": "note_not_found",
+              "message": "no note at 'missing.md'"
+            }
+          }
+        },
+        "auto_generated": false
+      }
+    ],
+    "verification_strategy": "test_assertion",
+    "blocking": true,
+    "contract_hash": "aa5bc24d19b0e2ec",
+    "notes": ""
+  },
+  {
+    "id": "contract-rest-note-put",
+    "name": "rest note put",
+    "type": "interface",
+    "from": "backend.rest.note-put",
+    "to": "backend.store.attribution",
+    "parties": {
+      "provider": "backend.rest.note-put",
+      "consumers": [
+        "frontend.editor.core",
+        "glue.docs.openapi",
+        "backend.store.attribution",
+        "glue.qa.backend-harness"
+      ]
+    },
+    "maturity": "frozen",
+    "contract_maturity": "frozen",
+    "scope": "boundary",
+    "type_signature": {
+      "output": "Write acknowledgment with created flag and new modified_at",
+      "input": "JSON body: markdown body (required, may be empty string), frontmatter object (optional, omitted = preserve existing on update / none on create)"
+    },
+    "definition": {
+      "language": "natural",
+      "description": "Write acknowledgment with created flag and new modified_at",
+      "signature": "PUT /api/notes/{path}  body: {\"body\": str, \"frontmatter\": object?}\n-> 200 {\"path\": str, \"created\": bool, \"modified_at\": ISO8601Z}",
+      "invariants": [
+        "created=true iff the note did not previously exist; parent folders implicit",
+        "Write is transactional across note row + link index + dirty flag",
+        "Identical repeated payload is idempotent except modified_at",
+        "Path traversal ('..', absolute) and non-.md paths -> 400 invalid_path; frontmatter non-object -> 400 invalid_request"
+      ],
+      "side_effects": [
+        "Persists note row",
+        "Replaces link-index rows for the note",
+        "Marks note dirty for DB->vault sync"
+      ]
+    },
+    "invariants": [
+      "created=true iff the note did not previously exist; parent folders implicit",
+      "Write is transactional across note row + link index + dirty flag",
+      "Identical repeated payload is idempotent except modified_at",
+      "Path traversal ('..', absolute) and non-.md paths -> 400 invalid_path; frontmatter non-object -> 400 invalid_request"
+    ],
+    "side_effects": [
+      "Persists note row",
+      "Replaces link-index rows for the note",
+      "Marks note dirty for DB->vault sync"
+    ],
+    "fixtures": [
+      {
+        "label": "happy-create",
+        "input": {
+          "method": "PUT",
+          "url": "/api/notes/inbox/new-idea.md",
+          "body": {
+            "body": "A [[ideas|linked]] thought.\n",
+            "frontmatter": {
+              "tags": [
+                "inbox"
+              ]
+            }
+          }
+        },
+        "expected_output": {
+          "status": 200,
+          "body": {
+            "path": "inbox/new-idea.md",
+            "created": true,
+            "modified_at": "2026-08-01T13:00:00Z"
+          },
+          "notes": "modified_at is time-of-write; fixture asserts shape + created flag; link index now has inbox/new-idea.md -> ideas.md"
+        },
+        "auto_generated": false
+      },
+      {
+        "label": "error-path-traversal",
+        "input": {
+          "method": "PUT",
+          "url": "/api/notes/..%2Fevil.md",
+          "body": {
+            "body": "x"
+          }
+        },
+        "expected_error": {
+          "status": 400,
+          "body": {
+            "error": {
+              "code": "invalid_path",
+              "message": "path escapes vault root"
+            }
+          }
+        },
+        "auto_generated": false
+      }
+    ],
+    "verification_strategy": "test_assertion",
+    "blocking": true,
+    "contract_hash": "f6ac04664a2f173a",
+    "notes": ""
+  },
+  {
+    "id": "contract-rest-note-delete",
+    "name": "rest note delete",
+    "type": "interface",
+    "from": "backend.rest.note-delete",
+    "to": "glue.docs.openapi",
+    "parties": {
+      "provider": "backend.rest.note-delete",
+      "consumers": [
+        "glue.docs.openapi"
+      ]
+    },
+    "maturity": "frozen",
+    "contract_maturity": "frozen",
+    "scope": "boundary",
+    "type_signature": {
+      "output": "Deletion acknowledgment",
+      "input": "URL path segment: vault-relative note path"
+    },
+    "definition": {
+      "language": "natural",
+      "description": "Deletion acknowledgment",
+      "signature": "DELETE /api/notes/{path}\n-> 200 {\"path\": str, \"deleted\": true}",
+      "invariants": [
+        "Note row, outgoing link rows, and FTS entry removed atomically",
+        "Tombstone recorded so sync removes the vault file",
+        "Second delete of same path -> 404 note_not_found"
+      ],
+      "side_effects": [
+        "Deletes note row + link edges + FTS entry",
+        "Records sync tombstone"
+      ]
+    },
+    "invariants": [
+      "Note row, outgoing link rows, and FTS entry removed atomically",
+      "Tombstone recorded so sync removes the vault file",
+      "Second delete of same path -> 404 note_not_found"
+    ],
+    "side_effects": [
+      "Deletes note row + link edges + FTS entry",
+      "Records sync tombstone"
+    ],
+    "fixtures": [
+      {
+        "label": "happy-delete",
+        "input": {
+          "method": "DELETE",
+          "url": "/api/notes/inbox/new-idea.md",
+          "state": "note exists"
+        },
+        "expected_output": {
+          "status": 200,
+          "body": {
+            "path": "inbox/new-idea.md",
+            "deleted": true
+          }
+        },
+        "auto_generated": false
+      },
+      {
+        "label": "error-missing",
+        "input": {
+          "method": "DELETE",
+          "url": "/api/notes/missing.md"
+        },
+        "expected_error": {
+          "status": 404,
+          "body": {
+            "error": {
+              "code": "note_not_found",
+              "message": "no note at 'missing.md'"
+            }
+          }
+        },
+        "auto_generated": false
+      }
+    ],
+    "verification_strategy": "test_assertion",
+    "blocking": true,
+    "contract_hash": "e5aef74656d04c55",
+    "notes": ""
+  },
+  {
+    "id": "contract-rest-search",
+    "name": "rest search",
+    "type": "interface",
+    "from": "backend.rest.search",
+    "to": "frontend.editor.wikilink-autocomplete",
+    "parties": {
+      "provider": "backend.rest.search",
+      "consumers": [
+        "frontend.search.full-text",
+        "frontend.editor.wikilink-autocomplete",
+        "glue.docs.openapi",
+        "glue.qa.backend-harness"
+      ]
+    },
+    "maturity": "frozen",
+    "contract_maturity": "frozen",
+    "scope": "boundary",
+    "type_signature": {
+      "output": "Ranked full-text hits with highlighted snippets",
+      "input": "q: FTS5 match string; limit optional"
+    },
+    "definition": {
+      "language": "natural",
+      "description": "Ranked full-text hits with highlighted snippets",
+      "signature": "GET /api/search?q={string required}&limit={int 1..200 =50}\n-> 200 {\"query\": str, \"results\": [{\"path\": str, \"title\": str, \"snippet\": str, \"score\": float}], \"total\": int}",
+      "invariants": [
+        "Results ordered score desc (bm25), tie-break path asc",
+        "snippet <= 240 chars, matches wrapped in <mark></mark>, no other HTML",
+        "Missing/empty q -> 400 invalid_request; malformed FTS5 syntax -> 400 invalid_query"
+      ],
+      "side_effects": [
+        "none (read-only)"
+      ]
+    },
+    "invariants": [
+      "Results ordered score desc (bm25), tie-break path asc",
+      "snippet <= 240 chars, matches wrapped in <mark></mark>, no other HTML",
+      "Missing/empty q -> 400 invalid_request; malformed FTS5 syntax -> 400 invalid_query"
+    ],
+    "side_effects": [
+      "none (read-only)"
+    ],
+    "fixtures": [
+      {
+        "label": "happy-search",
+        "input": {
+          "method": "GET",
+          "url": "/api/search?q=dragonglass",
+          "state": "ideas.md body contains 'the dragonglass project'"
+        },
+        "expected_output": {
+          "status": 200,
+          "body": {
+            "query": "dragonglass",
+            "results": [
+              {
+                "path": "ideas.md",
+                "title": "Ideas",
+                "snippet": "the <mark>dragonglass</mark> project",
+                "score": 1.55
+              }
+            ],
+            "total": 1
+          },
+          "notes": "score asserted as >0 float, not exact value"
+        },
+        "auto_generated": false
+      },
+      {
+        "label": "error-empty-query",
+        "input": {
+          "method": "GET",
+          "url": "/api/search?q="
+        },
+        "expected_error": {
+          "status": 400,
+          "body": {
+            "error": {
+              "code": "invalid_request",
+              "message": "q is required"
+            }
+          }
+        },
+        "auto_generated": false
+      }
+    ],
+    "verification_strategy": "test_assertion",
+    "blocking": true,
+    "contract_hash": "26e23d0d2b81e851",
+    "notes": ""
+  },
+  {
+    "id": "contract-rest-graph",
+    "name": "rest graph",
+    "type": "interface",
+    "from": "backend.rest.graph",
+    "to": "frontend.graph.local",
+    "parties": {
+      "provider": "backend.rest.graph",
+      "consumers": [
+        "frontend.graph.local",
+        "glue.docs.openapi"
+      ]
+    },
+    "maturity": "frozen",
+    "contract_maturity": "frozen",
+    "scope": "boundary",
+    "type_signature": {
+      "output": "Whole-vault (or tag-filtered) graph, D3-ready",
+      "input": "Optional tag filter (normalized tag string)"
+    },
+    "definition": {
+      "language": "natural",
+      "description": "Whole-vault (or tag-filtered) graph, D3-ready",
+      "signature": "GET /api/graph?tag={string optional}\n-> 200 {\"nodes\": [{\"id\": str, \"title\": str, \"tags\": [str]}], \"edges\": [{\"source\": str, \"target\": str, \"type\": \"wikilink\"|\"embed\"|\"tag\"}]}",
+      "invariants": [
+        "node.id = vault-relative path; every edge endpoint exists in nodes",
+        "Only resolved links appear as edges; duplicates collapsed",
+        "tag filter yields induced subgraph of notes carrying the tag; invalid tag string -> 400 invalid_request"
+      ],
+      "side_effects": [
+        "none (read-only)"
+      ]
+    },
+    "invariants": [
+      "node.id = vault-relative path; every edge endpoint exists in nodes",
+      "Only resolved links appear as edges; duplicates collapsed",
+      "tag filter yields induced subgraph of notes carrying the tag; invalid tag string -> 400 invalid_request"
+    ],
+    "side_effects": [
+      "none (read-only)"
+    ],
+    "fixtures": [
+      {
+        "label": "happy-graph",
+        "input": {
+          "method": "GET",
+          "url": "/api/graph",
+          "state": "ideas.md <-> daily/2026-08-01.md mutual wikilinks"
+        },
+        "expected_output": {
+          "status": 200,
+          "body": {
+            "nodes": [
+              {
+                "id": "daily/2026-08-01.md",
+                "title": "2026-08-01",
+                "tags": []
+              },
+              {
+                "id": "ideas.md",
+                "title": "Ideas",
+                "tags": [
+                  "project/dragonglass"
+                ]
+              }
+            ],
+            "edges": [
+              {
+                "source": "daily/2026-08-01.md",
+                "target": "ideas.md",
+                "type": "wikilink"
+              },
+              {
+                "source": "ideas.md",
+                "target": "daily/2026-08-01.md",
+                "type": "wikilink"
+              }
+            ]
+          }
+        },
+        "auto_generated": false
+      },
+      {
+        "label": "error-bad-tag",
+        "input": {
+          "method": "GET",
+          "url": "/api/graph?tag=%23bad%20tag"
+        },
+        "expected_error": {
+          "status": 400,
+          "body": {
+            "error": {
+              "code": "invalid_request",
+              "message": "tag must be a normalized tag (lowercase, no '#', no whitespace)"
+            }
+          }
+        },
+        "auto_generated": false
+      }
+    ],
+    "verification_strategy": "test_assertion",
+    "blocking": true,
+    "contract_hash": "27468be155e213c6",
+    "notes": ""
+  },
+  {
+    "id": "contract-rest-tags",
+    "name": "rest tags",
+    "type": "interface",
+    "from": "backend.rest.tags",
+    "to": "frontend.editor.tag-autocomplete",
+    "parties": {
+      "provider": "backend.rest.tags",
+      "consumers": [
+        "frontend.editor.tag-autocomplete",
+        "frontend.panels.tag-pane",
+        "frontend.search.tag-filter",
+        "glue.docs.openapi"
+      ]
+    },
+    "maturity": "frozen",
+    "contract_maturity": "frozen",
+    "scope": "boundary",
+    "type_signature": {
+      "output": "All tags with note counts",
+      "input": "Optional prefix filter (matches whole segments: 'a' matches 'a' and 'a/b')"
+    },
+    "definition": {
+      "language": "natural",
+      "description": "All tags with note counts",
+      "signature": "GET /api/tags?prefix={string optional}\n-> 200 {\"tags\": [{\"tag\": str, \"count\": int}]}",
+      "invariants": [
+        "Tags lowercase, no leading '#', '/' nesting (conv-tags)",
+        "Sorted count desc, tie-break tag asc; count = distinct notes carrying the tag",
+        "prefix containing '#' or whitespace -> 400 invalid_request"
+      ],
+      "side_effects": [
+        "none (read-only)"
+      ]
+    },
+    "invariants": [
+      "Tags lowercase, no leading '#', '/' nesting (conv-tags)",
+      "Sorted count desc, tie-break tag asc; count = distinct notes carrying the tag",
+      "prefix containing '#' or whitespace -> 400 invalid_request"
+    ],
+    "side_effects": [
+      "none (read-only)"
+    ],
+    "fixtures": [
+      {
+        "label": "happy-tags",
+        "input": {
+          "method": "GET",
+          "url": "/api/tags",
+          "state": "2 notes tagged project/dragonglass, 1 tagged inbox"
+        },
+        "expected_output": {
+          "status": 200,
+          "body": {
+            "tags": [
+              {
+                "tag": "project/dragonglass",
+                "count": 2
+              },
+              {
+                "tag": "inbox",
+                "count": 1
+              }
+            ]
+          }
+        },
+        "auto_generated": false
+      },
+      {
+        "label": "error-bad-prefix",
+        "input": {
+          "method": "GET",
+          "url": "/api/tags?prefix=%23x"
+        },
+        "expected_error": {
+          "status": 400,
+          "body": {
+            "error": {
+              "code": "invalid_request",
+              "message": "prefix must not contain '#' or whitespace"
+            }
+          }
+        },
+        "auto_generated": false
+      }
+    ],
+    "verification_strategy": "test_assertion",
+    "blocking": true,
+    "contract_hash": "cd66ea1954801066",
+    "notes": ""
+  },
+  {
+    "id": "contract-rest-backlinks",
+    "name": "rest backlinks",
+    "type": "interface",
+    "from": "backend.rest.backlinks",
+    "to": "frontend.panels.backlinks",
+    "parties": {
+      "provider": "backend.rest.backlinks",
+      "consumers": [
+        "frontend.panels.backlinks",
+        "glue.docs.openapi"
+      ]
+    },
+    "maturity": "frozen",
+    "contract_maturity": "frozen",
+    "scope": "boundary",
+    "type_signature": {
+      "output": "Notes linking to the given note, with plain-text context snippets",
+      "input": "URL path segment: vault-relative note path"
+    },
+    "definition": {
+      "language": "natural",
+      "description": "Notes linking to the given note, with plain-text context snippets",
+      "signature": "GET /api/backlinks/{path}\n-> 200 {\"path\": str, \"backlinks\": [{\"path\": str, \"title\": str, \"snippet\": str}]}",
+      "invariants": [
+        "Sorted by source path asc; snippet <= 240 chars plain text containing the link occurrence",
+        "Aliased links ([[target|alias]]) count as backlinks to target",
+        "404 note_not_found for unknown target path"
+      ],
+      "side_effects": [
+        "none (read-only)"
+      ]
+    },
+    "invariants": [
+      "Sorted by source path asc; snippet <= 240 chars plain text containing the link occurrence",
+      "Aliased links ([[target|alias]]) count as backlinks to target",
+      "404 note_not_found for unknown target path"
+    ],
+    "side_effects": [
+      "none (read-only)"
+    ],
+    "fixtures": [
+      {
+        "label": "happy-backlinks",
+        "input": {
+          "method": "GET",
+          "url": "/api/backlinks/ideas.md",
+          "state": "daily/2026-08-01.md contains 'Worked on [[ideas]] today'"
+        },
+        "expected_output": {
+          "status": 200,
+          "body": {
+            "path": "ideas.md",
+            "backlinks": [
+              {
+                "path": "daily/2026-08-01.md",
+                "title": "2026-08-01",
+                "snippet": "Worked on [[ideas]] today"
+              }
+            ]
+          }
+        },
+        "auto_generated": false
+      },
+      {
+        "label": "error-unknown-note",
+        "input": {
+          "method": "GET",
+          "url": "/api/backlinks/missing.md"
+        },
+        "expected_error": {
+          "status": 404,
+          "body": {
+            "error": {
+              "code": "note_not_found",
+              "message": "no note at 'missing.md'"
+            }
+          }
+        },
+        "auto_generated": false
+      }
+    ],
+    "verification_strategy": "test_assertion",
+    "blocking": true,
+    "contract_hash": "a0f9840709a05394",
+    "notes": ""
+  },
+  {
+    "id": "contract-mcp-search-notes",
+    "name": "mcp search notes",
+    "type": "interface",
+    "from": "backend.mcp.search-notes",
+    "to": "glue.docs.mcp-docs",
+    "parties": {
+      "provider": "backend.mcp.search-notes",
+      "consumers": [
+        "glue.transport.mcp-bridge",
+        "glue.docs.mcp-docs"
+      ]
+    },
+    "maturity": "frozen",
+    "contract_maturity": "frozen",
+    "scope": "boundary",
+    "type_signature": {
+      "output": "Ranked full-text hits, same ranking/snippet rules as REST /api/search",
+      "input": "query: FTS5 match string (required); limit 1..200 default 20"
+    },
+    "definition": {
+      "language": "natural",
+      "description": "Ranked full-text hits, same ranking/snippet rules as REST /api/search",
+      "signature": "MCP tool search_notes(query: string, limit: integer = 20)\n-> content: JSON {\"results\": [{\"path\": str, \"title\": str, \"snippet\": str, \"score\": float}]}",
+      "invariants": [
+        "Result shape/ordering identical to contract-rest-search results field",
+        "Snippets use <mark> highlighting, <= 240 chars",
+        "Errors returned as MCP tool errors (isError=true) with 'code: message' text (conv-mcp-errors)"
+      ],
+      "side_effects": [
+        "none (read-only)"
+      ]
+    },
+    "invariants": [
+      "Result shape/ordering identical to contract-rest-search results field",
+      "Snippets use <mark> highlighting, <= 240 chars",
+      "Errors returned as MCP tool errors (isError=true) with 'code: message' text (conv-mcp-errors)"
+    ],
+    "side_effects": [
+      "none (read-only)"
+    ],
+    "fixtures": [
+      {
+        "label": "happy-search",
+        "input": {
+          "tool": "search_notes",
+          "arguments": {
+            "query": "dragonglass"
+          },
+          "state": "ideas.md contains 'the dragonglass project'"
+        },
+        "expected_output": {
+          "content": {
+            "results": [
+              {
+                "path": "ideas.md",
+                "title": "Ideas",
+                "snippet": "the <mark>dragonglass</mark> project",
+                "score": 1.55
+              }
+            ]
+          },
+          "notes": "score asserted as >0"
+        },
+        "auto_generated": false
+      },
+      {
+        "label": "error-empty-query",
+        "input": {
+          "tool": "search_notes",
+          "arguments": {
+            "query": ""
+          }
+        },
+        "expected_error": {
+          "isError": true,
+          "message": "invalid_request: query is required"
+        },
+        "auto_generated": false
+      }
+    ],
+    "verification_strategy": "test_assertion",
+    "blocking": true,
+    "contract_hash": "3753f30b068c6359",
+    "notes": ""
+  },
+  {
+    "id": "contract-mcp-read-note",
+    "name": "mcp read note",
+    "type": "interface",
+    "from": "backend.mcp.read-note",
+    "to": "glue.docs.mcp-docs",
+    "parties": {
+      "provider": "backend.mcp.read-note",
+      "consumers": [
+        "glue.transport.mcp-bridge",
+        "glue.docs.mcp-docs"
+      ]
+    },
+    "maturity": "frozen",
+    "contract_maturity": "frozen",
+    "scope": "boundary",
+    "type_signature": {
+      "output": "Parsed note: title, frontmatter object, body without frontmatter block, tags, modified_at",
+      "input": "path: vault-relative POSIX path with .md extension"
+    },
+    "definition": {
+      "language": "natural",
+      "description": "Parsed note: frontmatter object, body without frontmatter block, tags, modified_at",
+      "signature": "MCP tool read_note(path: string)\n-> content: JSON {\"path\": str, \"title\": str, \"frontmatter\": object, \"body\": str, \"tags\": [str], \"modified_at\": ISO8601Z}",
+      "invariants": [
+        "frontmatter {} when absent; body excludes the frontmatter block",
+        "Semantics identical to REST note-get minus backlinks/created_at",
+        "Unknown path -> tool error note_not_found; traversal -> invalid_path"
+      ],
+      "side_effects": [
+        "none (read-only)"
+      ]
+    },
+    "invariants": [
+      "frontmatter {} when absent; body excludes the frontmatter block",
+      "Semantics identical to REST note-get minus backlinks/created_at",
+      "Unknown path -> tool error note_not_found; traversal -> invalid_path"
+    ],
+    "side_effects": [
+      "none (read-only)"
+    ],
+    "fixtures": [
+      {
+        "label": "happy-read",
+        "input": {
+          "tool": "read_note",
+          "arguments": {
+            "path": "ideas.md"
+          },
+          "state": "ideas.md as in REST fixtures"
+        },
+        "expected_output": {
+          "content": {
+            "path": "ideas.md",
+            "title": "Ideas",
+            "frontmatter": {
+              "title": "Ideas",
+              "tags": [
+                "project/dragonglass"
+              ]
+            },
+            "body": "# Ideas\nSee [[daily/2026-08-01]].\n",
+            "tags": [
+              "project/dragonglass"
+            ],
+            "modified_at": "2026-08-01T12:00:00Z"
+          }
+        },
+        "auto_generated": false
+      },
+      {
+        "label": "error-not-found",
+        "input": {
+          "tool": "read_note",
+          "arguments": {
+            "path": "missing.md"
+          }
+        },
+        "expected_error": {
+          "isError": true,
+          "message": "note_not_found: no note at 'missing.md'"
+        },
+        "auto_generated": false
+      }
+    ],
+    "verification_strategy": "test_assertion",
+    "blocking": true,
+    "contract_hash": "17ff0788cb252872",
+    "notes": ""
+  },
+  {
+    "id": "contract-mcp-write-note",
+    "name": "mcp write note",
+    "type": "interface",
+    "from": "backend.mcp.write-note",
+    "to": "backend.mcp.batch-write",
+    "parties": {
+      "provider": "backend.mcp.write-note",
+      "consumers": [
+        "glue.transport.mcp-bridge",
+        "glue.docs.mcp-docs",
+        "backend.mcp.batch-write",
+        "backend.store.attribution"
+      ]
+    },
+    "maturity": "frozen",
+    "contract_maturity": "frozen",
+    "scope": "boundary",
+    "type_signature": {
+      "output": "Write acknowledgment; created flag distinguishes create vs update",
+      "input": "path (vault-relative .md); content = markdown body WITHOUT frontmatter block; frontmatter optional object (null = preserve existing on update, none on create)"
+    },
+    "definition": {
+      "language": "natural",
+      "description": "Write acknowledgment; created flag distinguishes create vs update",
+      "signature": "MCP tool write_note(path: string, content: string, frontmatter: object = null)\n-> content: JSON {\"path\": str, \"created\": bool, \"modified_at\": ISO8601Z}",
+      "invariants": [
+        "Same write semantics as REST PUT: transactional store+link-index+dirty-flag (shared write service)",
+        "A REST/browser read immediately after returns the written content",
+        "Traversal/non-.md path -> invalid_path tool error; non-object frontmatter -> invalid_request"
+      ],
+      "side_effects": [
+        "Persists note row",
+        "Replaces link-index rows",
+        "Marks note dirty for DB->vault sync"
+      ]
+    },
+    "invariants": [
+      "Same write semantics as REST PUT: transactional store+link-index+dirty-flag (shared write service)",
+      "A REST/browser read immediately after returns the written content",
+      "Traversal/non-.md path -> invalid_path tool error; non-object frontmatter -> invalid_request"
+    ],
+    "side_effects": [
+      "Persists note row",
+      "Replaces link-index rows",
+      "Marks note dirty for DB->vault sync"
+    ],
+    "fixtures": [
+      {
+        "label": "happy-agent-write",
+        "input": {
+          "tool": "write_note",
+          "arguments": {
+            "path": "agents/report.md",
+            "content": "Findings about [[ideas]].\n",
+            "frontmatter": {
+              "tags": [
+                "agent-output"
+              ]
+            }
+          }
+        },
+        "expected_output": {
+          "content": {
+            "path": "agents/report.md",
+            "created": true,
+            "modified_at": "2026-08-01T14:00:00Z"
+          },
+          "notes": "asserts shape+created; subsequent read_note returns identical body"
+        },
+        "auto_generated": false
+      },
+      {
+        "label": "error-traversal",
+        "input": {
+          "tool": "write_note",
+          "arguments": {
+            "path": "../outside.md",
+            "content": "x"
+          }
+        },
+        "expected_error": {
+          "isError": true,
+          "message": "invalid_path: path escapes vault root"
+        },
+        "auto_generated": false
+      }
+    ],
+    "verification_strategy": "test_assertion",
+    "blocking": true,
+    "contract_hash": "edc7d5da8ec37a50",
+    "notes": ""
+  },
+  {
+    "id": "contract-mcp-list-directory",
+    "name": "mcp list directory",
+    "type": "interface",
+    "from": "backend.mcp.list-directory",
+    "to": "glue.docs.mcp-docs",
+    "parties": {
+      "provider": "backend.mcp.list-directory",
+      "consumers": [
+        "glue.transport.mcp-bridge",
+        "glue.docs.mcp-docs"
+      ]
+    },
+    "maturity": "frozen",
+    "contract_maturity": "frozen",
+    "scope": "boundary",
+    "type_signature": {
+      "output": "One directory level of the vault note tree (directories inferred from note paths)",
+      "input": "path: vault-relative directory ('' = root), no trailing slash"
+    },
+    "definition": {
+      "language": "natural",
+      "description": "One directory level of the vault note tree (directories inferred from note paths)",
+      "signature": "MCP tool list_directory(path: string = \"\")\n-> content: JSON {\"path\": str, \"entries\": [{\"name\": str, \"path\": str, \"type\": \"directory\"|\"file\"}]}",
+      "invariants": [
+        "Directories listed before files; each group alpha asc",
+        "entry.path is the full vault-relative path; files carry .md extension",
+        "Unknown directory -> tool error directory_not_found"
+      ],
+      "side_effects": [
+        "none (read-only)"
+      ]
+    },
+    "invariants": [
+      "Directories listed before files; each group alpha asc",
+      "entry.path is the full vault-relative path; files carry .md extension",
+      "Unknown directory -> tool error directory_not_found"
+    ],
+    "side_effects": [
+      "none (read-only)"
+    ],
+    "fixtures": [
+      {
+        "label": "happy-root",
+        "input": {
+          "tool": "list_directory",
+          "arguments": {
+            "path": ""
+          },
+          "state": "notes: ideas.md, daily/2026-08-01.md, archive/old.md"
+        },
+        "expected_output": {
+          "content": {
+            "path": "",
+            "entries": [
+              {
+                "name": "archive",
+                "path": "archive",
+                "type": "directory"
+              },
+              {
+                "name": "daily",
+                "path": "daily",
+                "type": "directory"
+              },
+              {
+                "name": "ideas.md",
+                "path": "ideas.md",
+                "type": "file"
+              }
+            ]
+          }
+        },
+        "auto_generated": false
+      },
+      {
+        "label": "error-unknown-dir",
+        "input": {
+          "tool": "list_directory",
+          "arguments": {
+            "path": "nope"
+          }
+        },
+        "expected_error": {
+          "isError": true,
+          "message": "directory_not_found: no directory 'nope'"
+        },
+        "auto_generated": false
+      }
+    ],
+    "verification_strategy": "test_assertion",
+    "blocking": true,
+    "contract_hash": "43989f3f50931911",
+    "notes": ""
+  },
+  {
+    "id": "contract-mcp-get-backlinks",
+    "name": "mcp get backlinks",
+    "type": "interface",
+    "from": "backend.mcp.get-backlinks",
+    "to": "glue.docs.mcp-docs",
+    "parties": {
+      "provider": "backend.mcp.get-backlinks",
+      "consumers": [
+        "glue.transport.mcp-bridge",
+        "glue.docs.mcp-docs"
+      ]
+    },
+    "maturity": "frozen",
+    "contract_maturity": "frozen",
+    "scope": "boundary",
+    "type_signature": {
+      "output": "Backlinks with context snippets, same rules as REST backlinks",
+      "input": "path: vault-relative .md path"
+    },
+    "definition": {
+      "language": "natural",
+      "description": "Backlinks with context snippets, same rules as REST backlinks",
+      "signature": "MCP tool get_backlinks(path: string)\n-> content: JSON {\"path\": str, \"backlinks\": [{\"path\": str, \"title\": str, \"snippet\": str}]}",
+      "invariants": [
+        "Ordering/snippet rules identical to contract-rest-backlinks",
+        "Unknown path -> tool error note_not_found"
+      ],
+      "side_effects": [
+        "none (read-only)"
+      ]
+    },
+    "invariants": [
+      "Ordering/snippet rules identical to contract-rest-backlinks",
+      "Unknown path -> tool error note_not_found"
+    ],
+    "side_effects": [
+      "none (read-only)"
+    ],
+    "fixtures": [
+      {
+        "label": "happy-backlinks",
+        "input": {
+          "tool": "get_backlinks",
+          "arguments": {
+            "path": "ideas.md"
+          },
+          "state": "as REST backlinks fixture"
+        },
+        "expected_output": {
+          "content": {
+            "path": "ideas.md",
+            "backlinks": [
+              {
+                "path": "daily/2026-08-01.md",
+                "title": "2026-08-01",
+                "snippet": "Worked on [[ideas]] today"
+              }
+            ]
+          }
+        },
+        "auto_generated": false
+      },
+      {
+        "label": "error-unknown",
+        "input": {
+          "tool": "get_backlinks",
+          "arguments": {
+            "path": "missing.md"
+          }
+        },
+        "expected_error": {
+          "isError": true,
+          "message": "note_not_found: no note at 'missing.md'"
+        },
+        "auto_generated": false
+      }
+    ],
+    "verification_strategy": "test_assertion",
+    "blocking": true,
+    "contract_hash": "08b405ac43899752",
+    "notes": ""
+  },
+  {
+    "id": "contract-mcp-get-tags",
+    "name": "mcp get tags",
+    "type": "interface",
+    "from": "backend.mcp.get-tags",
+    "to": "glue.docs.mcp-docs",
+    "parties": {
+      "provider": "backend.mcp.get-tags",
+      "consumers": [
+        "glue.transport.mcp-bridge",
+        "glue.docs.mcp-docs"
+      ]
+    },
+    "maturity": "frozen",
+    "contract_maturity": "frozen",
+    "scope": "boundary",
+    "type_signature": {
+      "output": "All tags with counts, identical to REST /api/tags",
+      "input": "no arguments"
+    },
+    "definition": {
+      "language": "natural",
+      "description": "All tags with counts, identical to REST /api/tags",
+      "signature": "MCP tool get_tags()\n-> content: JSON {\"tags\": [{\"tag\": str, \"count\": int}]}",
+      "invariants": [
+        "Normalization/sorting identical to contract-rest-tags",
+        "Store failure -> tool error internal_error (never a protocol crash)"
+      ],
+      "side_effects": [
+        "none (read-only)"
+      ]
+    },
+    "invariants": [
+      "Normalization/sorting identical to contract-rest-tags",
+      "Store failure -> tool error internal_error (never a protocol crash)"
+    ],
+    "side_effects": [
+      "none (read-only)"
+    ],
+    "fixtures": [
+      {
+        "label": "happy-tags",
+        "input": {
+          "tool": "get_tags",
+          "arguments": {},
+          "state": "as REST tags fixture"
+        },
+        "expected_output": {
+          "content": {
+            "tags": [
+              {
+                "tag": "project/dragonglass",
+                "count": 2
+              },
+              {
+                "tag": "inbox",
+                "count": 1
+              }
+            ]
+          }
+        },
+        "auto_generated": false
+      },
+      {
+        "label": "error-store-closed",
+        "input": {
+          "tool": "get_tags",
+          "arguments": {},
+          "state": "store connection closed"
+        },
+        "expected_error": {
+          "isError": true,
+          "message": "internal_error: note store unavailable"
+        },
+        "auto_generated": false
+      }
+    ],
+    "verification_strategy": "test_assertion",
+    "blocking": true,
+    "contract_hash": "0ae77fed84ab486e",
+    "notes": ""
+  },
+  {
+    "id": "contract-mcp-batch-write",
+    "name": "mcp batch write",
+    "type": "interface",
+    "from": "backend.mcp.batch-write",
+    "to": "glue.docs.mcp-docs",
+    "parties": {
+      "provider": "backend.mcp.batch-write",
+      "consumers": [
+        "glue.transport.mcp-bridge",
+        "glue.docs.mcp-docs"
+      ]
+    },
+    "maturity": "frozen",
+    "contract_maturity": "frozen",
+    "scope": "boundary",
+    "type_signature": {
+      "output": "Per-note outcomes; batch continues past individual failures",
+      "input": "notes: non-empty array of write_note-shaped entries"
+    },
+    "definition": {
+      "language": "natural",
+      "description": "Per-note outcomes; batch continues past individual failures",
+      "signature": "MCP tool batch_write(notes: [{\"path\": str, \"content\": str, \"frontmatter\": object?}])\n-> content: JSON {\"succeeded\": int, \"failed\": int, \"results\": [{\"path\": str, \"ok\": bool, \"error\": str?}]}",
+      "invariants": [
+        "Per-note atomicity (a note is fully written or not at all); no cross-batch transaction",
+        "succeeded + failed == len(notes); results in input order",
+        "Empty array -> tool error invalid_request"
+      ],
+      "side_effects": [
+        "Persists successful notes",
+        "Replaces link-index rows per written note",
+        "Marks written notes dirty for sync"
+      ]
+    },
+    "invariants": [
+      "Per-note atomicity (a note is fully written or not at all); no cross-batch transaction",
+      "succeeded + failed == len(notes); results in input order",
+      "Empty array -> tool error invalid_request"
+    ],
+    "side_effects": [
+      "Persists successful notes",
+      "Replaces link-index rows per written note",
+      "Marks written notes dirty for sync"
+    ],
+    "fixtures": [
+      {
+        "label": "happy-mixed-batch",
+        "input": {
+          "tool": "batch_write",
+          "arguments": {
+            "notes": [
+              {
+                "path": "a.md",
+                "content": "A"
+              },
+              {
+                "path": "../bad.md",
+                "content": "B"
+              }
+            ]
+          }
+        },
+        "expected_output": {
+          "content": {
+            "succeeded": 1,
+            "failed": 1,
+            "results": [
+              {
+                "path": "a.md",
+                "ok": true
+              },
+              {
+                "path": "../bad.md",
+                "ok": false,
+                "error": "invalid_path: path escapes vault root"
+              }
+            ]
+          }
+        },
+        "auto_generated": false
+      },
+      {
+        "label": "error-empty-batch",
+        "input": {
+          "tool": "batch_write",
+          "arguments": {
+            "notes": []
+          }
+        },
+        "expected_error": {
+          "isError": true,
+          "message": "invalid_request: notes must be a non-empty array"
+        },
+        "auto_generated": false
+      }
+    ],
+    "verification_strategy": "test_assertion",
+    "blocking": true,
+    "contract_hash": "c80282b7acfea44b",
+    "notes": ""
+  },
+  {
+    "id": "contract-mcp-get-graph",
+    "name": "mcp get graph",
+    "type": "interface",
+    "from": "backend.mcp.get-graph",
+    "to": "glue.docs.mcp-docs",
+    "parties": {
+      "provider": "backend.mcp.get-graph",
+      "consumers": [
+        "glue.transport.mcp-bridge",
+        "glue.docs.mcp-docs"
+      ]
+    },
+    "maturity": "frozen",
+    "contract_maturity": "frozen",
+    "scope": "boundary",
+    "type_signature": {
+      "output": "Whole-vault graph, byte-shape identical to REST /api/graph",
+      "input": "no arguments"
+    },
+    "definition": {
+      "language": "natural",
+      "description": "Whole-vault graph, byte-shape identical to REST /api/graph",
+      "signature": "MCP tool get_graph()\n-> content: JSON {\"nodes\": [{\"id\": str, \"title\": str, \"tags\": [str]}], \"edges\": [{\"source\": str, \"target\": str, \"type\": \"wikilink\"|\"embed\"|\"tag\"}]}",
+      "invariants": [
+        "Same node/edge semantics as contract-rest-graph",
+        "For one store state, MCP and REST graph payloads are deep-equal"
+      ],
+      "side_effects": [
+        "none (read-only)"
+      ]
+    },
+    "invariants": [
+      "Same node/edge semantics as contract-rest-graph",
+      "For one store state, MCP and REST graph payloads are deep-equal"
+    ],
+    "side_effects": [
+      "none (read-only)"
+    ],
+    "fixtures": [
+      {
+        "label": "happy-graph",
+        "input": {
+          "tool": "get_graph",
+          "arguments": {},
+          "state": "as REST graph fixture"
+        },
+        "expected_output": {
+          "content": {
+            "nodes": [
+              {
+                "id": "daily/2026-08-01.md",
+                "title": "2026-08-01",
+                "tags": []
+              },
+              {
+                "id": "ideas.md",
+                "title": "Ideas",
+                "tags": [
+                  "project/dragonglass"
+                ]
+              }
+            ],
+            "edges": [
+              {
+                "source": "daily/2026-08-01.md",
+                "target": "ideas.md",
+                "type": "wikilink"
+              },
+              {
+                "source": "ideas.md",
+                "target": "daily/2026-08-01.md",
+                "type": "wikilink"
+              }
+            ]
+          }
+        },
+        "auto_generated": false
+      },
+      {
+        "label": "error-store-closed",
+        "input": {
+          "tool": "get_graph",
+          "arguments": {},
+          "state": "store connection closed"
+        },
+        "expected_error": {
+          "isError": true,
+          "message": "internal_error: note store unavailable"
+        },
+        "auto_generated": false
+      }
+    ],
+    "verification_strategy": "test_assertion",
+    "blocking": true,
+    "contract_hash": "d165b98eecfcc015",
+    "notes": ""
+  },
+  {
+    "id": "contract-scaffold-repo-layout",
+    "name": "scaffold repo layout",
+    "type": "schema",
+    "from": "glue.scaffold.project-structure",
+    "to": "glue.scaffold.python-package",
+    "parties": {
+      "provider": "glue.scaffold.project-structure",
+      "consumers": [
+        "glue.scaffold.python-package",
+        "glue.scaffold.frontend-build",
+        "glue.docs.core-docs",
+        "glue.docs.changelog",
+        "glue.docs.templates"
+      ]
+    },
+    "maturity": "frozen",
+    "contract_maturity": "frozen",
+    "scope": "boundary",
+    "type_signature": {
+      "output": "Fixed directory tree all tasks write into",
+      "input": "none (root artifact)"
+    },
+    "definition": {
+      "language": "natural",
+      "description": "Fixed directory tree all tasks write into",
+      "signature": "Repo layout: src/dragonglass/ (python pkg: core/{store,index,parse,platform,rest,mcp,sync,services}, cli/, categories.py), ui/ (src/{app,api,editor,render,panels,graph,search,workspace,theme}, tests/), tests/, docs/, e2e/, benchmarks/, design/, work_orders/",
+      "invariants": [
+        "Paths above are authoritative; tasks create files only under their listed artifact paths",
+        "Vault runtime data lives in <vault>/.dragonglass/ (index.db), never in the repo"
+      ],
+      "side_effects": [
+        "Creates repo skeleton files"
+      ]
+    },
+    "invariants": [
+      "Paths above are authoritative; tasks create files only under their listed artifact paths",
+      "Vault runtime data lives in <vault>/.dragonglass/ (index.db), never in the repo"
+    ],
+    "side_effects": [
+      "Creates repo skeleton files"
+    ],
+    "fixtures": [
+      {
+        "label": "happy-tree",
+        "input": {
+          "check": "tree -d src ui tests"
+        },
+        "expected_output": {
+          "contains": [
+            "src/dragonglass/core",
+            "src/dragonglass/cli",
+            "ui/src",
+            "tests"
+          ]
+        },
+        "auto_generated": false
+      },
+      {
+        "label": "error-stray-path",
+        "input": {
+          "check": "task writes to lib/ (not in layout)"
+        },
+        "expected_error": {
+          "review": "rejected in chunk verification: path outside frozen layout"
+        },
+        "auto_generated": false
+      }
+    ],
+    "verification_strategy": "test_assertion",
+    "blocking": true,
+    "contract_hash": "2c1c4838de580bdf",
+    "notes": ""
+  },
+  {
+    "id": "contract-scaffold-python-package",
+    "name": "scaffold python package",
+    "type": "interface",
+    "from": "glue.scaffold.python-package",
+    "to": "backend.store.notes-schema",
+    "parties": {
+      "provider": "glue.scaffold.python-package",
+      "consumers": [
+        "backend.store.notes-schema",
+        "backend.parse.frontmatter",
+        "backend.parse.wikilinks-basic",
+        "backend.platform.obsidian-config",
+        "backend.parse.canvas",
+        "backend.platform.config-file",
+        "glue.cli.serve",
+        "glue.qa.backend-harness"
+      ]
+    },
+    "maturity": "frozen",
+    "contract_maturity": "frozen",
+    "scope": "boundary",
+    "type_signature": {
+      "output": "Installable package + 15 category ABCs (SpeaksProtocol pattern, vendored EBC seed)",
+      "input": "Python >= 3.11 environment"
+    },
+    "definition": {
+      "language": "python",
+      "description": "Installable package + 15 category ABCs (SpeaksProtocol pattern, vendored EBC seed)",
+      "signature": "pip install -e .  ->  import dragonglass; from dragonglass.categories import SpeaksProtocol, ValidationReport, HealthReport, WiringError, wiring_validator, batch_wiring_validator, DocumentStore, SearchProvider, GraphIndex, BlobStore, KVConfig, EventBus, SyncEngine, SyncStrategy, ChangeDetector, Cache, Serializer, Parser, Renderer, Logger, Transport\nEach category ABC: subclass-able; abstract domain methods per references/seed__evolution-by-contract/registry.json; inherited concrete validate(self) -> ValidationReport (structural, wiring-time, fatal via wiring_validator -> WiringError) and health_check(self) -> HealthReport (operational, periodic, non-fatal), both overridable; negative attestation built in: Category.reject(cls, reason=...) / Category.is_rejected(obj).",
+      "invariants": [
+        "Protocol classes (SpeaksProtocol, ValidationReport, HealthReport, WiringError, wiring_validator, batch_wiring_validator) are semantically identical to references/seed__evolution-by-contract/speaks_protocol.py (vendored EBC seed v1.1.0)",
+        "Category ABCs match references/seed__evolution-by-contract/registry.json on names, layers, and abstract method signatures; 15 categories: the 14 in the design-spec table plus SyncStrategy",
+        "isinstance(x, Category) is the attestation mechanism; no typing.Protocol",
+        "Deps available: fastapi, uvicorn, pyyaml, mcp, click; dev: pytest, httpx"
+      ],
+      "side_effects": [
+        "Registers console_script 'dragonglass' (implemented by G4)"
+      ]
+    },
+    "invariants": [
+      "Protocol classes (SpeaksProtocol, ValidationReport, HealthReport, WiringError, wiring_validator, batch_wiring_validator) are semantically identical to references/seed__evolution-by-contract/speaks_protocol.py (vendored EBC seed v1.1.0)",
+      "Category ABCs match references/seed__evolution-by-contract/registry.json on names, layers, and abstract method signatures; 15 categories: the 14 in the design-spec table plus SyncStrategy",
+      "isinstance(x, Category) is the attestation mechanism; no typing.Protocol",
+      "Deps available: fastapi, uvicorn, pyyaml, mcp, click; dev: pytest, httpx"
+    ],
+    "side_effects": [
+      "Registers console_script 'dragonglass' (implemented by G4)"
+    ],
+    "fixtures": [
+      {
+        "label": "happy-import",
+        "input": {
+          "run": "python -c 'from dragonglass.categories import DocumentStore; print(sorted(DocumentStore.__abstractmethods__))'"
+        },
+        "expected_output": {
+          "stdout_contains": [
+            "delete",
+            "get",
+            "list",
+            "put",
+            "search"
+          ]
+        },
+        "auto_generated": false
+      },
+      {
+        "label": "happy-syncstrategy",
+        "input": {
+          "run": "python -c 'from dragonglass.categories import SyncStrategy; print(sorted(SyncStrategy.__abstractmethods__))'"
+        },
+        "expected_output": {
+          "stdout_contains": [
+            "resolve"
+          ]
+        },
+        "auto_generated": false
+      },
+      {
+        "label": "happy-protocol-shapes",
+        "input": {
+          "run": "python -c 'from dragonglass.categories import DocumentStore; S=type(\"S\",(DocumentStore,),{m:(lambda self,*a,**k: None) for m in DocumentStore.__abstractmethods__}); s=S(); print(type(s.validate()).__name__, s.validate().passed, type(s.health_check()).__name__)'"
+        },
+        "expected_output": {
+          "stdout_contains": [
+            "ValidationReport",
+            "True",
+            "HealthReport"
+          ]
+        },
+        "auto_generated": false
+      },
+      {
+        "label": "error-abstract-instantiation",
+        "input": {
+          "run": "python -c 'from dragonglass.categories import DocumentStore; DocumentStore()'"
+        },
+        "expected_error": {
+          "raises": "TypeError: Can't instantiate abstract class"
+        },
+        "auto_generated": false
+      }
+    ],
+    "verification_strategy": "test_assertion",
+    "blocking": true,
+    "contract_hash": "51b6f772a57a39dd",
+    "notes": "Renegotiated 2026-08-02 (seed reconciliation): signatures aligned to the vendored EBC seed (ValidationReport/HealthReport shapes, concrete overridable validate/health_check, negative attestation included rather than deferred) and SyncStrategy added as 15th ABC. Prior hash 36041dfd17711c22; no fulfillments existed under it. Hash recipe: sha256(json.dumps({'fixtures','invariants','side_effects','signature'}, sort_keys=True)).hexdigest()[:16]."
+  },
+  {
+    "id": "contract-scaffold-frontend-build",
+    "name": "scaffold frontend build",
+    "type": "interface",
+    "from": "glue.scaffold.frontend-build",
+    "to": "frontend.editor.core",
+    "parties": {
+      "provider": "glue.scaffold.frontend-build",
+      "consumers": [
+        "frontend.editor.core",
+        "frontend.render.markdown-html",
+        "frontend.theme.css-vars",
+        "glue.cli.serve",
+        "glue.cli.dev-mode",
+        "glue.qa.frontend-harness",
+        "glue.sync.static-export"
+      ]
+    },
+    "maturity": "frozen",
+    "contract_maturity": "frozen",
+    "scope": "boundary",
+    "type_signature": {
+      "output": "Build/dev/test commands and dist layout consumed by UI tasks and serve",
+      "input": "node >= 20"
+    },
+    "definition": {
+      "language": "natural",
+      "description": "Build/dev/test commands and dist layout consumed by UI tasks and serve",
+      "signature": "ui/: npm run dev (port 5173, proxies /api + /assets -> http://127.0.0.1:8000); npm run build -> ui/dist/{index.html, assets/*}; npm test (vitest). TypeScript strict; entry mounts #app.",
+      "invariants": [
+        "ui/dist/index.html always the SPA entry; asset filenames hashed",
+        "Type errors fail build (CI gate)",
+        "conv-ports: backend 8000, dev UI 5173"
+      ],
+      "side_effects": [
+        "Emits ui/dist on build"
+      ]
+    },
+    "invariants": [
+      "ui/dist/index.html always the SPA entry; asset filenames hashed",
+      "Type errors fail build (CI gate)",
+      "conv-ports: backend 8000, dev UI 5173"
+    ],
+    "side_effects": [
+      "Emits ui/dist on build"
+    ],
+    "fixtures": [
+      {
+        "label": "happy-build",
+        "input": {
+          "run": "cd ui && npm ci && npm run build"
+        },
+        "expected_output": {
+          "files_exist": [
+            "ui/dist/index.html"
+          ]
+        },
+        "auto_generated": false
+      },
+      {
+        "label": "error-type-error",
+        "input": {
+          "run": "npm run build with 'const x: number = \"s\"' in src"
+        },
+        "expected_error": {
+          "exit_code_nonzero": true,
+          "stderr_contains": [
+            "TS2322"
+          ]
+        },
+        "auto_generated": false
+      }
+    ],
+    "verification_strategy": "test_assertion",
+    "blocking": true,
+    "contract_hash": "6947a652d6f3d118",
+    "notes": ""
+  },
+  {
+    "id": "contract-store-notes",
+    "name": "store notes",
+    "type": "interface",
+    "from": "backend.store.notes-schema",
+    "to": "backend.store.tags-schema",
+    "parties": {
+      "provider": "backend.store.notes-schema",
+      "consumers": [
+        "backend.store.tags-schema",
+        "backend.index.links-schema",
+        "backend.index.fts5",
+        "backend.store.wal-mode",
+        "backend.store.revisions",
+        "backend.rest.notes-list",
+        "backend.mcp.read-note",
+        "backend.mcp.list-directory",
+        "backend.store.attribution",
+        "backend.store.advisory-locks",
+        "backend.store.backup",
+        "glue.release.migration",
+        "glue.sync.db-to-vault",
+        "glue.sync.vault-to-db"
+      ]
+    },
+    "maturity": "frozen",
+    "contract_maturity": "frozen",
+    "scope": "boundary",
+    "type_signature": {
+      "output": "NoteRecord objects / persistence",
+      "input": "vault-relative POSIX .md paths; ISO8601Z timestamps"
+    },
+    "definition": {
+      "language": "python",
+      "description": "NoteRecord objects / persistence",
+      "signature": "open_store(db_path: Path) -> NoteStore\nNoteStore.get(path: str) -> NoteRecord | None\nNoteStore.put(rec: NoteRecord) -> None\nNoteStore.delete(path: str) -> bool\nNoteStore.list(limit=50, offset=0, tag=None, modified_since=None) -> list[NoteRecord]\nNoteStore.count(tag=None, modified_since=None) -> int\nNoteStore.search(query: str, limit: int = 50) -> list[NoteRecord]  # layer-1 substring primitive satisfying the DocumentStore ABC; NOT the search feature\nNoteRecord: dataclass(path: str, title: str, frontmatter: dict, body: str, tags: list[str], created_at: str, modified_at: str, size_bytes: int, raw_frontmatter: str | None = None, dirty: bool = False)",
+      "invariants": [
+        "put/get round-trips frontmatter dict, body string byte-identically",
+        "raw_frontmatter round-trips verbatim through put/get: it holds the note's original frontmatter block text (or None when the note has none) and is what lets serialize_note reproduce on-disk bytes exactly (conv-frontmatter-roundtrip)",
+        "list sorted modified_at desc, tie-break path asc",
+        "get on missing path returns None (no exception)",
+        "search is a layer-1 substring match over title and body, ordered path asc; it exists to satisfy the DocumentStore ABC and is NOT the search feature - FTS5Search (contract-search-provider, registry layer 2) serves REST and MCP search. conv-layering forbids the store importing SearchProvider, so search must not delegate upward",
+        "SQLiteDocumentStore is-a DocumentStore ABC (isinstance attestation)"
+      ],
+      "side_effects": [
+        "Writes to <vault>/.dragonglass/index.db"
+      ]
+    },
+    "invariants": [
+      "put/get round-trips frontmatter dict, body string byte-identically",
+      "raw_frontmatter round-trips verbatim through put/get: it holds the note's original frontmatter block text (or None when the note has none) and is what lets serialize_note reproduce on-disk bytes exactly (conv-frontmatter-roundtrip)",
+      "list sorted modified_at desc, tie-break path asc",
+      "get on missing path returns None (no exception)",
+      "search is a layer-1 substring match over title and body, ordered path asc; it exists to satisfy the DocumentStore ABC and is NOT the search feature - FTS5Search (contract-search-provider, registry layer 2) serves REST and MCP search. conv-layering forbids the store importing SearchProvider, so search must not delegate upward",
+      "SQLiteDocumentStore is-a DocumentStore ABC (isinstance attestation)"
+    ],
+    "side_effects": [
+      "Writes to <vault>/.dragonglass/index.db"
+    ],
+    "fixtures": [
+      {
+        "label": "happy-roundtrip",
+        "input": {
+          "python": "s=open_store(tmp); s.put(NoteRecord(path='a.md', title='A', frontmatter={'k':'v'}, body='B\\n', tags=[], created_at=T, modified_at=T, size_bytes=8)); s.get('a.md')"
+        },
+        "expected_output": {
+          "returns": "NoteRecord with identical fields"
+        },
+        "auto_generated": false
+      },
+      {
+        "label": "happy-raw-frontmatter-roundtrip",
+        "input": {
+          "python": "raw=\"---\\ntitle: A\\nk:    v   # keep me\\n---\\n\"; s.put(NoteRecord(path='a.md', title='A', frontmatter={'title':'A','k':'v'}, body='B\\n', tags=[], created_at=T, modified_at=T, size_bytes=8, raw_frontmatter=raw)); s.get('a.md').raw_frontmatter"
+        },
+        "expected_output": {
+          "returns": "the identical raw string, including its irregular spacing and inline comment"
+        },
+        "auto_generated": false
+      },
+      {
+        "label": "happy-store-search-primitive",
+        "input": {
+          "python": "s.put(NoteRecord(path='b.md', title='Beta', frontmatter={}, body='alpha beta\\n', tags=[], created_at=T, modified_at=T, size_bytes=11)); [r.path for r in s.search('beta')]"
+        },
+        "expected_output": {
+          "returns": "['b.md']"
+        },
+        "auto_generated": false
+      },
+      {
+        "label": "happy-missing-get-none",
+        "input": {
+          "python": "open_store(tmp).get('nope.md')"
+        },
+        "expected_output": {
+          "returns": "None"
+        },
+        "auto_generated": false
+      },
+      {
+        "label": "error-invalid-path-put",
+        "input": {
+          "python": "s.put(NoteRecord(path='../evil.md', ...))"
+        },
+        "expected_error": {
+          "raises": "InvalidPathError: path escapes vault root"
+        },
+        "auto_generated": false
+      }
+    ],
+    "verification_strategy": "test_assertion",
+    "blocking": true,
+    "contract_hash": "cbc9af9e9f8c2637",
+    "notes": ""
+  },
+  {
+    "id": "contract-store-wal",
+    "name": "store wal",
+    "type": "behavioral",
+    "from": "backend.store.wal-mode",
+    "to": "glue.cli.serve",
+    "parties": {
+      "provider": "backend.store.wal-mode",
+      "consumers": [
+        "glue.cli.serve"
+      ]
+    },
+    "maturity": "frozen",
+    "contract_maturity": "frozen",
+    "scope": "boundary",
+    "type_signature": {
+      "output": "Concurrency guarantee on the shared store",
+      "input": "Multiple processes opening the same index.db"
+    },
+    "definition": {
+      "language": "natural",
+      "description": "Concurrency guarantee on the shared store",
+      "signature": "Every connection produced by open_store() has journal_mode=WAL, busy_timeout>=5000ms, synchronous=NORMAL. Guarantee: 1 writer + N readers across processes (serve + mcp) without 'database is locked' under normal operation.",
+      "invariants": [
+        "PRAGMA journal_mode == 'wal' on every store connection",
+        "Cross-process REST-write/MCP-read interleaving is safe"
+      ],
+      "side_effects": [
+        "Creates -wal/-shm sidecar files next to index.db"
+      ]
+    },
+    "invariants": [
+      "PRAGMA journal_mode == 'wal' on every store connection",
+      "Cross-process REST-write/MCP-read interleaving is safe"
+    ],
+    "side_effects": [
+      "Creates -wal/-shm sidecar files next to index.db"
+    ],
+    "fixtures": [
+      {
+        "label": "happy-concurrent",
+        "input": {
+          "test": "writer thread puts 100 notes while 4 reader threads list continuously"
+        },
+        "expected_output": {
+          "result": "no exceptions; final count == 100"
+        },
+        "auto_generated": false
+      },
+      {
+        "label": "error-detect-non-wal",
+        "input": {
+          "test": "connection with journal_mode=delete passed to concurrency test"
+        },
+        "expected_error": {
+          "assertion": "guard test fails: journal_mode != wal"
+        },
+        "auto_generated": false
+      }
+    ],
+    "verification_strategy": "test_assertion",
+    "blocking": true,
+    "contract_hash": "a783c768312c531c",
+    "notes": ""
+  },
+  {
+    "id": "contract-parse-frontmatter",
+    "name": "parse frontmatter",
+    "type": "interface",
+    "from": "backend.parse.frontmatter",
+    "to": "backend.parse.tags",
+    "parties": {
+      "provider": "backend.parse.frontmatter",
+      "consumers": [
+        "backend.parse.tags",
+        "backend.rest.note-get",
+        "backend.rest.note-put",
+        "backend.mcp.read-note",
+        "backend.mcp.write-note",
+        "backend.parse.agent-namespace",
+        "glue.sync.db-to-vault",
+        "glue.sync.vault-to-db"
+      ]
+    },
+    "maturity": "frozen",
+    "contract_maturity": "frozen",
+    "scope": "boundary",
+    "type_signature": {
+      "output": "Parsed (frontmatter, body) split and its inverse",
+      "input": "Full note text, UTF-8, LF newlines"
+    },
+    "definition": {
+      "language": "python",
+      "description": "Parsed (frontmatter, body) split and its inverse",
+      "signature": "parse_note(text: str) -> ParsedNote(frontmatter: dict, body: str, raw_frontmatter: str | None)\nserialize_note(frontmatter: dict, body: str, raw_frontmatter: str | None = None) -> str",
+      "invariants": [
+        "serialize_note(*parse_note(text)) == text for every input (byte-identical round-trip; conv-frontmatter-roundtrip)",
+        "Frontmatter recognized only when '---' is at offset 0 followed by a closing '---' line",
+        "raw_frontmatter passed back unchanged wins over re-dumping when frontmatter dict is unmodified",
+        "Malformed YAML raises FrontmatterError (typed), never returns partial data"
+      ],
+      "side_effects": [
+        "none (pure functions)"
+      ]
+    },
+    "invariants": [
+      "serialize_note(*parse_note(text)) == text for every input (byte-identical round-trip; conv-frontmatter-roundtrip)",
+      "Frontmatter recognized only when '---' is at offset 0 followed by a closing '---' line",
+      "raw_frontmatter passed back unchanged wins over re-dumping when frontmatter dict is unmodified",
+      "Malformed YAML raises FrontmatterError (typed), never returns partial data"
+    ],
+    "side_effects": [
+      "none (pure functions)"
+    ],
+    "fixtures": [
+      {
+        "label": "happy-roundtrip",
+        "input": {
+          "text": "---\ntitle: Ideas\ntags: [project/dragonglass]\n---\n# Ideas\nBody.\n"
+        },
+        "expected_output": {
+          "frontmatter": {
+            "title": "Ideas",
+            "tags": [
+              "project/dragonglass"
+            ]
+          },
+          "body": "# Ideas\nBody.\n",
+          "roundtrip": "byte-identical"
+        },
+        "auto_generated": false
+      },
+      {
+        "label": "error-malformed-yaml",
+        "input": {
+          "text": "---\ntitle: [unclosed\n---\nBody\n"
+        },
+        "expected_error": {
+          "raises": "FrontmatterError with line info"
+        },
+        "auto_generated": false
+      }
+    ],
+    "verification_strategy": "test_assertion",
+    "blocking": true,
+    "contract_hash": "2d5e6268bf09b934",
+    "notes": ""
+  },
+  {
+    "id": "contract-parse-wikilinks-basic",
+    "name": "parse wikilinks basic",
+    "type": "interface",
+    "from": "backend.parse.wikilinks-basic",
+    "to": "backend.parse.wikilinks-extended",
+    "parties": {
+      "provider": "backend.parse.wikilinks-basic",
+      "consumers": [
+        "backend.parse.wikilinks-extended",
+        "backend.rest.note-put",
+        "backend.mcp.write-note",
+        "glue.sync.vault-to-db"
+      ]
+    },
+    "maturity": "frozen",
+    "contract_maturity": "frozen",
+    "scope": "boundary",
+    "type_signature": {
+      "output": "All wikilink occurrences with byte spans",
+      "input": "Markdown body (no frontmatter block)"
+    },
+    "definition": {
+      "language": "python",
+      "description": "All wikilink occurrences with byte spans",
+      "signature": "WikilinkParser.extract(body: str) -> list[WikilinkRef]\nWikilinkRef: dataclass(raw: str, target: str, alias: str | None, embed: bool, span: tuple[int, int])",
+      "invariants": [
+        "Handles [[T]], [[T|alias]], ![[T]] (embed=True); target verbatim, extension-less (conv-paths)",
+        "Occurrences inside fenced code blocks and inline code are excluded",
+        "span is the 0-based half-open byte range of the raw occurrence (conv-index-base)"
+      ],
+      "side_effects": [
+        "none (pure function)"
+      ]
+    },
+    "invariants": [
+      "Handles [[T]], [[T|alias]], ![[T]] (embed=True); target verbatim, extension-less (conv-paths)",
+      "Occurrences inside fenced code blocks and inline code are excluded",
+      "span is the 0-based half-open byte range of the raw occurrence (conv-index-base)"
+    ],
+    "side_effects": [
+      "none (pure function)"
+    ],
+    "fixtures": [
+      {
+        "label": "happy-extract",
+        "input": {
+          "body": "See [[ideas|the list]] and ![[img.png]].\n`[[not-a-link]]`\n"
+        },
+        "expected_output": {
+          "refs": [
+            {
+              "raw": "[[ideas|the list]]",
+              "target": "ideas",
+              "alias": "the list",
+              "embed": false
+            },
+            {
+              "raw": "![[img.png]]",
+              "target": "img.png",
+              "alias": null,
+              "embed": true
+            }
+          ]
+        },
+        "auto_generated": false
+      },
+      {
+        "label": "happy-unterminated-ignored",
+        "input": {
+          "body": "Broken [[link without close\n"
+        },
+        "expected_output": {
+          "refs": []
+        },
+        "auto_generated": false
+      },
+      {
+        "label": "error-non-string-input",
+        "input": {
+          "python": "WikilinkParser().extract(None)"
+        },
+        "expected_error": {
+          "raises": "TypeError: body must be str"
+        },
+        "auto_generated": false
+      }
+    ],
+    "verification_strategy": "test_assertion",
+    "blocking": true,
+    "contract_hash": "a7b7df6433428e16",
+    "notes": ""
+  },
+  {
+    "id": "contract-index-links",
+    "name": "index links",
+    "type": "interface",
+    "from": "backend.index.links-schema",
+    "to": "backend.rest.note-get",
+    "parties": {
+      "provider": "backend.index.links-schema",
+      "consumers": [
+        "backend.rest.note-get",
+        "backend.rest.note-put",
+        "backend.rest.note-delete",
+        "backend.rest.graph",
+        "backend.rest.backlinks",
+        "backend.mcp.write-note",
+        "backend.mcp.get-backlinks",
+        "backend.mcp.get-graph",
+        "glue.sync.vault-to-db"
+      ]
+    },
+    "maturity": "frozen",
+    "contract_maturity": "frozen",
+    "scope": "boundary",
+    "type_signature": {
+      "output": "Link graph queries (backlinks, outgoing, whole graph)",
+      "input": "WikilinkRefs from the parser; vault paths"
+    },
+    "definition": {
+      "language": "python",
+      "description": "Link graph queries (backlinks, outgoing, whole graph)",
+      "signature": "LinkIndex.replace_links(source: str, refs: list[WikilinkRef]) -> None\nLinkIndex.backlinks(path: str) -> list[Backlink(source: str, title: str, snippet: str)]\nLinkIndex.outgoing(path: str) -> list[LinkRow]\nLinkIndex.remove_source(path: str) -> None\nLinkIndex.graph(tag: str | None = None) -> tuple[list[Node], list[Edge]]",
+      "invariants": [
+        "Resolution per conv-wikilink-resolution (exact path, then unique basename case-insensitive, ambiguous -> shortest path)",
+        "replace_links idempotent per source; remove_source drops all outgoing edges",
+        "backlinks sorted source asc; graph returns only resolved edges between existing notes"
+      ],
+      "side_effects": [
+        "Writes links table rows"
+      ]
+    },
+    "invariants": [
+      "Resolution per conv-wikilink-resolution (exact path, then unique basename case-insensitive, ambiguous -> shortest path)",
+      "replace_links idempotent per source; remove_source drops all outgoing edges",
+      "backlinks sorted source asc; graph returns only resolved edges between existing notes"
+    ],
+    "side_effects": [
+      "Writes links table rows"
+    ],
+    "fixtures": [
+      {
+        "label": "happy-backlink",
+        "input": {
+          "setup": "notes a.md, b.md; replace_links('a.md', [ref(target='b')])",
+          "call": "backlinks('b.md')"
+        },
+        "expected_output": {
+          "returns": [
+            {
+              "source": "a.md"
+            }
+          ]
+        },
+        "auto_generated": false
+      },
+      {
+        "label": "happy-unresolved-excluded",
+        "input": {
+          "setup": "replace_links('a.md', [ref(target='ghost')])",
+          "call": "graph()"
+        },
+        "expected_output": {
+          "edges": []
+        },
+        "auto_generated": false
+      },
+      {
+        "label": "error-unknown-source",
+        "input": {
+          "call": "replace_links('missing.md', [ref(target='a')])"
+        },
+        "expected_error": {
+          "raises": "NoteNotFoundError: no note at 'missing.md'"
+        },
+        "auto_generated": false
+      }
+    ],
+    "verification_strategy": "test_assertion",
+    "blocking": true,
+    "contract_hash": "1f3015382cc28541",
+    "notes": ""
+  },
+  {
+    "id": "contract-rest-app-core",
+    "name": "rest app core",
+    "type": "interface",
+    "from": "backend.rest.notes-list",
+    "to": "backend.parse.theme-manifest",
+    "parties": {
+      "provider": "backend.rest.notes-list",
+      "consumers": [
+        "backend.rest.note-get",
+        "backend.rest.note-put",
+        "backend.rest.note-delete",
+        "backend.rest.search",
+        "backend.rest.graph",
+        "backend.rest.tags",
+        "backend.rest.backlinks",
+        "glue.transport.upload",
+        "glue.transport.assets",
+        "glue.cli.serve",
+        "backend.parse.theme-manifest"
+      ]
+    },
+    "maturity": "frozen",
+    "contract_maturity": "frozen",
+    "scope": "boundary",
+    "type_signature": {
+      "output": "ASGI app factory + router registration + error envelope",
+      "input": "Constructed store/index/search instances"
+    },
+    "definition": {
+      "language": "python",
+      "description": "ASGI app factory + router registration + error envelope",
+      "signature": "create_app(store: NoteStore, link_index: LinkIndex, search: SearchProvider, config: AppConfig) -> fastapi.FastAPI\nEndpoints register via APIRouter included under /api. Error envelope middleware renders DragonglassError subclasses as {\"error\": {\"code\", \"message\"}} with mapped status (conv-rest-errors).",
+      "invariants": [
+        "All /api errors use the envelope; unexpected exceptions -> 500 internal_error without stack leakage",
+        "Routers must not capture global state (testable with per-test apps)"
+      ],
+      "side_effects": [
+        "none (factory)"
+      ]
+    },
+    "invariants": [
+      "All /api errors use the envelope; unexpected exceptions -> 500 internal_error without stack leakage",
+      "Routers must not capture global state (testable with per-test apps)"
+    ],
+    "side_effects": [
+      "none (factory)"
+    ],
+    "fixtures": [
+      {
+        "label": "happy-envelope",
+        "input": {
+          "test": "route raising NoteNotFound('x.md') via TestClient"
+        },
+        "expected_output": {
+          "status": 404,
+          "body": {
+            "error": {
+              "code": "note_not_found",
+              "message": "no note at 'x.md'"
+            }
+          }
+        },
+        "auto_generated": false
+      },
+      {
+        "label": "error-unhandled",
+        "input": {
+          "test": "route raising RuntimeError"
+        },
+        "expected_error": {
+          "status": 500,
+          "body": {
+            "error": {
+              "code": "internal_error",
+              "message": "internal server error"
+            }
+          }
+        },
+        "auto_generated": false
+      }
+    ],
+    "verification_strategy": "test_assertion",
+    "blocking": true,
+    "contract_hash": "ce46021b080aa8a4",
+    "notes": ""
+  },
+  {
+    "id": "contract-mcp-server-core",
+    "name": "mcp server core",
+    "type": "interface",
+    "from": "backend.mcp.search-notes",
+    "to": "backend.mcp.read-note",
+    "parties": {
+      "provider": "backend.mcp.search-notes",
+      "consumers": [
+        "backend.mcp.read-note",
+        "backend.mcp.write-note",
+        "backend.mcp.list-directory",
+        "backend.mcp.get-backlinks",
+        "backend.mcp.get-tags",
+        "backend.mcp.batch-write",
+        "backend.mcp.get-graph",
+        "glue.cli.serve"
+      ]
+    },
+    "maturity": "frozen",
+    "contract_maturity": "frozen",
+    "scope": "boundary",
+    "type_signature": {
+      "output": "MCP server factory + stdio runner + error helper",
+      "input": "Same store/index/search instances as REST"
+    },
+    "definition": {
+      "language": "python",
+      "description": "MCP server factory + stdio runner + error helper",
+      "signature": "build_server(store, link_index, search, config) -> mcp.Server (tools registered via @tool decorator helpers)\nrun_stdio(server) -> None  # python -m dragonglass.mcp\ntool_error(code: str, message: str) -> ToolError  # renders isError=true, text 'code: message'",
+      "invariants": [
+        "Tools return JSON text content; errors only via tool_error (conv-mcp-errors)",
+        "Server core performs MCP handshake per SDK; tool registration is declarative"
+      ],
+      "side_effects": [
+        "none (factory)"
+      ]
+    },
+    "invariants": [
+      "Tools return JSON text content; errors only via tool_error (conv-mcp-errors)",
+      "Server core performs MCP handshake per SDK; tool registration is declarative"
+    ],
+    "side_effects": [
+      "none (factory)"
+    ],
+    "fixtures": [
+      {
+        "label": "happy-handshake",
+        "input": {
+          "test": "SDK in-process client initialize + list_tools"
+        },
+        "expected_output": {
+          "tools_include": [
+            "search_notes"
+          ]
+        },
+        "auto_generated": false
+      },
+      {
+        "label": "error-helper-shape",
+        "input": {
+          "call": "tool_error('invalid_request','query is required')"
+        },
+        "expected_error": {
+          "isError": true,
+          "message": "invalid_request: query is required"
+        },
+        "auto_generated": false
+      }
+    ],
+    "verification_strategy": "test_assertion",
+    "blocking": true,
+    "contract_hash": "0bbcfc78e92e14fe",
+    "notes": ""
+  },
+  {
+    "id": "contract-cli-serve",
+    "name": "cli serve",
+    "type": "interface",
+    "from": "glue.cli.serve",
+    "to": "backend.platform.headless-mode",
+    "parties": {
+      "provider": "glue.cli.serve",
+      "consumers": [
+        "glue.cli.dev-mode",
+        "glue.qa.e2e",
+        "glue.release.docker",
+        "glue.cli.browser-launch",
+        "backend.platform.headless-mode",
+        "glue.docs.core-docs"
+      ]
+    },
+    "maturity": "frozen",
+    "contract_maturity": "frozen",
+    "scope": "boundary",
+    "type_signature": {
+      "output": "Running composed server / stdio MCP process",
+      "input": "CLI args; existing vault directory"
+    },
+    "definition": {
+      "language": "natural",
+      "description": "Running composed server / stdio MCP process",
+      "signature": "dragonglass serve --vault PATH [--port 8000] [--host 127.0.0.1] [--open] [--dev] [--headless]\ndragonglass mcp --vault PATH\nserve mounts: /api/* (REST app), /assets/* (attachments), / (ui/dist SPA). DB at <vault>/.dragonglass/index.db. Exit 2 with message on invalid vault path.",
+      "invariants": [
+        "One command boots the whole stack; flags are additive and composable",
+        "Ctrl-C shuts down cleanly (no orphan WAL locks)"
+      ],
+      "side_effects": [
+        "Creates <vault>/.dragonglass/ on first run",
+        "Binds host:port"
+      ]
+    },
+    "invariants": [
+      "One command boots the whole stack; flags are additive and composable",
+      "Ctrl-C shuts down cleanly (no orphan WAL locks)"
+    ],
+    "side_effects": [
+      "Creates <vault>/.dragonglass/ on first run",
+      "Binds host:port"
+    ],
+    "fixtures": [
+      {
+        "label": "happy-boot",
+        "input": {
+          "run": "dragonglass serve --vault tmpvault --port 18646 (fixture vault, ui built)"
+        },
+        "expected_output": {
+          "checks": [
+            "GET :18646/api/notes -> 200",
+            "GET :18646/ -> 200 text/html"
+          ]
+        },
+        "auto_generated": false
+      },
+      {
+        "label": "error-bad-vault",
+        "input": {
+          "run": "dragonglass serve --vault /nonexistent"
+        },
+        "expected_error": {
+          "exit_code": 2,
+          "stderr_contains": [
+            "vault path does not exist"
+          ]
+        },
+        "auto_generated": false
+      }
+    ],
+    "verification_strategy": "test_assertion",
+    "blocking": true,
+    "contract_hash": "14202d978ed2fe85",
+    "notes": ""
+  },
+  {
+    "id": "contract-sync-db-to-vault",
+    "name": "sync db to vault",
+    "type": "interface",
+    "from": "glue.sync.db-to-vault",
+    "to": "glue.qa.backend-harness",
+    "parties": {
+      "provider": "glue.sync.db-to-vault",
+      "consumers": [
+        "glue.sync.scheduler",
+        "glue.sync.vault-export",
+        "glue.sync.static-export",
+        "glue.qa.backend-harness"
+      ]
+    },
+    "maturity": "frozen",
+    "contract_maturity": "frozen",
+    "scope": "boundary",
+    "type_signature": {
+      "output": "Vault .md files matching DB state; report of actions",
+      "input": "Store with dirty flags/tombstones; vault root path"
+    },
+    "definition": {
+      "language": "python",
+      "description": "Vault .md files matching DB state; report of actions",
+      "signature": "write_vault(store: NoteStore, vault_path: Path, only_dirty: bool = True) -> SyncReport\nSyncReport: dataclass(written: list[str], deleted: list[str], errors: list[SyncError])",
+      "invariants": [
+        "File bytes == serialize_note(frontmatter, body, raw_frontmatter) exactly",
+        "Atomic per-file (temp + rename); never partially-written notes",
+        "Never creates/modifies/deletes anything under .obsidian/ or non-note files",
+        "Dirty flags cleared only after successful write; tombstones honored then dropped"
+      ],
+      "side_effects": [
+        "Writes/deletes .md files under vault root",
+        "Clears dirty flags / tombstones in DB"
+      ]
+    },
+    "invariants": [
+      "File bytes == serialize_note(frontmatter, body, raw_frontmatter) exactly",
+      "Atomic per-file (temp + rename); never partially-written notes",
+      "Never creates/modifies/deletes anything under .obsidian/ or non-note files",
+      "Dirty flags cleared only after successful write; tombstones honored then dropped"
+    ],
+    "side_effects": [
+      "Writes/deletes .md files under vault root",
+      "Clears dirty flags / tombstones in DB"
+    ],
+    "fixtures": [
+      {
+        "label": "happy-dirty-write",
+        "input": {
+          "setup": "put note inbox/x.md (dirty)",
+          "call": "write_vault(store, vault)"
+        },
+        "expected_output": {
+          "report": {
+            "written": [
+              "inbox/x.md"
+            ],
+            "deleted": [],
+            "errors": []
+          },
+          "file": "vault/inbox/x.md byte-identical to serialized note"
+        },
+        "auto_generated": false
+      },
+      {
+        "label": "error-unwritable-dir",
+        "input": {
+          "setup": "vault subdir chmod 500",
+          "call": "write_vault"
+        },
+        "expected_error": {
+          "report": "errors contains SyncError(path, reason); other notes still written; dirty flag retained for failed note"
+        },
+        "auto_generated": false
+      }
+    ],
+    "verification_strategy": "test_assertion",
+    "blocking": true,
+    "contract_hash": "1c59c813e4d7672a",
+    "notes": ""
+  },
+  {
+    "id": "contract-sync-vault-to-db",
+    "name": "sync vault to db",
+    "type": "interface",
+    "from": "glue.sync.vault-to-db",
+    "to": "glue.qa.backend-harness",
+    "parties": {
+      "provider": "glue.sync.vault-to-db",
+      "consumers": [
+        "glue.sync.scheduler",
+        "glue.sync.vault-import",
+        "glue.qa.backend-harness"
+      ]
+    },
+    "maturity": "frozen",
+    "contract_maturity": "frozen",
+    "scope": "boundary",
+    "type_signature": {
+      "output": "DB rows + link index matching vault files; report",
+      "input": "Vault root; incremental via mtime+size unless full=True"
+    },
+    "definition": {
+      "language": "python",
+      "description": "DB rows + link index matching vault files; report",
+      "signature": "ingest_vault(store: NoteStore, link_index: LinkIndex, vault_path: Path, full: bool = False) -> SyncReport\nSyncReport: dataclass(ingested: list[str], removed: list[str], skipped: list[str], errors: list[SyncError])",
+      "invariants": [
+        "Only *.md ingested; .obsidian/, .dragonglass/, dotfiles skipped (conv-sync-conflict vault-scope rule)",
+        "Vanished files remove note + link rows",
+        "Conflict (file and DB both changed) resolves LastWriteWins by timestamp (conv-sync-conflict)",
+        "ingest then write_vault reproduces source bytes for untouched notes (lossless round-trip)"
+      ],
+      "side_effects": [
+        "Writes note rows, link-index rows",
+        "Removes rows for deleted files"
+      ]
+    },
+    "invariants": [
+      "Only *.md ingested; .obsidian/, .dragonglass/, dotfiles skipped (conv-sync-conflict vault-scope rule)",
+      "Vanished files remove note + link rows",
+      "Conflict (file and DB both changed) resolves LastWriteWins by timestamp (conv-sync-conflict)",
+      "ingest then write_vault reproduces source bytes for untouched notes (lossless round-trip)"
+    ],
+    "side_effects": [
+      "Writes note rows, link-index rows",
+      "Removes rows for deleted files"
+    ],
+    "fixtures": [
+      {
+        "label": "happy-incremental",
+        "input": {
+          "setup": "ingested vault; touch+edit daily/2026-08-01.md",
+          "call": "ingest_vault(...)"
+        },
+        "expected_output": {
+          "report": {
+            "ingested": [
+              "daily/2026-08-01.md"
+            ],
+            "removed": [],
+            "errors": []
+          }
+        },
+        "auto_generated": false
+      },
+      {
+        "label": "error-malformed-yaml",
+        "input": {
+          "setup": "note with unclosed frontmatter",
+          "call": "ingest_vault"
+        },
+        "expected_error": {
+          "report": "errors contains SyncError; file ingested with frontmatter={} and body=full text; original file untouched"
+        },
+        "auto_generated": false
+      }
+    ],
+    "verification_strategy": "test_assertion",
+    "blocking": true,
+    "contract_hash": "f45bce18254cb807",
+    "notes": ""
+  }
+]

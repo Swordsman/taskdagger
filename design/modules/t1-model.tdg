@@ -1,0 +1,507 @@
+
+(tier c-t1
+  (wt-vocab wt-model wt-base wt-expand)
+  "Model chunk: vocabulary registry and type checks, the typed tree, the root walk, the loader, the fixture runner, pack and unpack."
+  (c-vocab c-model c-tree c-loader c-base c-expand c-fixtures c-pack i-t1)
+  (sequence c-vocab c-model c-tree c-loader c-base (par c-expand c-fixtures c-pack) i-t1))
+
+;; ---------------------------------------------------------------- vocab
+(build-module c-vocab
+  (wt-vocab)
+  ("F-vocab-01" "F-vocab-02" "F-vocab-03" "F-vocab-04" "F-vocab-05" "F-vocab-06" "F-vocab-07" "F-vocab-08" "F-vocab-09" "F-vocab-10" "F-vocab-11" "F-vocab-12" "F-vocab-14" "F-vocab-15" "F-vocab-18" "F-vocab-19" "F-vocab-20")
+  (:description "Loads vocab/*.tdg into a registry and checks nodes against vocabulary types."
+   :signature (-> (bundle :paths StrList) (bundle :vocab Vocab))
+   :invariants ("Vocab(version, forms: dict head->FormSpec, gloss-verbs: frozenset, gloss-qualifiers: frozenset); FormSpec(head, layer, doc, args: tuple[Type], rest: Type|None, fields: dict name->FieldSpec); FieldSpec(name, type, required: bool, doc)."
+                "Types are tuples: ('sym',) ('str',) ('int',) ('bool',) ('kw',) ('any',) ('id',) ('sexpr',) ('gloss',) ('enum', names) ('list', T) ('ref', heads) ('form', heads) ('or', Ts)."
+                "A malformed vocab file raises VocabError: the vocabulary is the tool's, so a bad one is a tool bug, not a user diagnostic."
+                "check-form parses a form as: head symbol, positional items up to the first keyword, then strict keyword-value pairs."
+                "Diagnostic codes: V001 unknown head, V002 not a non-empty list with a symbol head, V003 missing positional, V004 extra positional, V005 type mismatch, V006 unknown field, V007 duplicate field, V008 keyword without value, V009 required field missing, V010 unknown gloss verb, V011 unknown gloss qualifier, V012 positional after a keyword (except in a form whose spec has :rest sexpr, such as macro, check and template: there the items after the keyword fields are its body, kept in order as the rest), V013 form head not allowed here."
+                "bool accepts the symbols true and false only; int accepts Int only; id accepts Sym or Str; ref checks only that the value is an id (resolution is lint's job); sexpr accepts any node; any accepts any node."
+                "Subjects: 'HEAD ID' for form findings, 'HEAD ID :field' for field findings, HEAD alone for V001 and V002."
+                "A malformed vocab test file tests/data/t1/bad-vocab.tdg holds (form x :args 5).")
+   :side-effects (reads-files))
+  (f-load-vocab f-check-form f-check-value)
+  "tests/t1/test_vocab.py"
+  ("src/taskdagger/vocab.hy"))
+
+(fn-contract f-load-vocab
+  ()
+  (:signature "load-vocab(paths: list[str]|None = None) -> Vocab; None loads every *.tdg in the package vocab directory"
+   :side-effects (reads-files)
+   :entry "tests.adapters.vocab:vocab-summary")
+  ((fixture "core loads" :input () :expected-output (:has-contract true :has-why true :verbs-include-checks true))
+   (fixture "malformed vocab" :input (:paths ("tests/data/t1/bad-vocab.tdg")) :expected-error VocabError)))
+
+(fn-contract f-check-form
+  ()
+  (:signature "check-form(vocab: Vocab, node: Node, allowed: frozenset[str]|None = None, path: str = '') -> list[Diagnostic]"
+   :entry "tests.adapters.vocab:check-form-text")
+  ((fixture "valid why" :input (:text "(why w1 :term t :text \"x\")") :expected-output ())
+   (fixture "unknown head" :input (:text "(whyy w1)") :expected-output ((Diagnostic :code "V001" :severity error :subject "whyy")))
+   (fixture "missing required" :input (:text "(why w1 :term t)") :expected-output ((Diagnostic :code "V009" :severity error :subject "why w1 :text")))
+   (fixture "duplicate field" :input (:text "(why w1 :term t :term u :text \"x\")") :expected-output ((Diagnostic :code "V007" :severity error :subject "why w1 :term")))
+   (fixture "keyword without value" :input (:text "(why w1 :text \"x\" :term)") :expected-output ((Diagnostic :code "V008" :severity error :subject "why w1 :term")))
+   (fixture "unknown field" :input (:text "(why w1 :term t :text \"x\" :colour red)") :expected-output ((Diagnostic :code "V006" :severity error :subject "why w1 :colour")))
+   (fixture "positional after keyword" :input (:text "(why w1 :term t extra :text \"x\")") :expected-output ((Diagnostic :code "V012" :severity error :subject "why w1")))
+   (fixture "body after fields" :input (:text "(macro twice (x) :doc \"d\" (+ x x))") :expected-output () :notes "macro has :rest sexpr, so the trailing body is not V012")
+   (fixture "bad gloss verb" :input (:text "(what t1 :term t :for (w1) :text \"x\" :gloss (frobs thing))") :expected-output ((Diagnostic :code "V010" :severity error :subject "what t1 :gloss")))
+   (fixture "enum mismatch" :input (:text "(phase p :order \"1\" :text \"x\")") :expected-output ((Diagnostic :code "V005" :severity error :subject "phase p :order")))))
+
+(fn-contract f-check-value
+  ()
+  (:signature "check-value(vocab: Vocab, type: Type, node: Node, path: str) -> list[Diagnostic]"
+   :entry "tests.adapters.vocab:check-value-text")
+  ((fixture "list of enum" :input (:type "(list (enum a b))" :text "(a b a)") :expected-output ())
+   (fixture "bool refuses t" :input (:type "bool" :text "t") :expected-output ((Diagnostic :code "V005" :severity error :subject "v")))
+   (fixture "nested form head not allowed" :input (:type "(form cite)" :text "(why w1 :term t :text \"x\")") :expected-output ((Diagnostic :code "V013" :severity error :subject "v")))))
+
+;; ---------------------------------------------------------------- model
+(contract c-model :level module :for (wt-model) :type schema
+  :interface (interface
+    :description "The typed tree and its read-only queries."
+    :signature "Form(head: str, id: str|None, args: tuple[Node], fields: dict[str, Node], node: SList, file: str, parent: str|None) frozen; Model(root: str, files: tuple[str], forms: tuple[Form], index: dict[str, Form], terms: dict[str, Form], vocab: Vocab) frozen"
+    :invariants ("index holds every addressable form, top-level or nested (contracts nested in contains); a form is addressable when the vocab types its first argument id; decision :over options and bind or merge-into from/to ports (typed (ref contract)) are not addressable; keys are ids as plain str."
+                 "terms is keyed by term symbol text and is a separate namespace from index."
+                 "Form.parent is the id of the enclosing addressable form, or None at top level."
+                 "field(form, name, default) returns the raw node; ids(node) returns the ids in a ref value (one id or a list of ids) as plain strs; plist(node) turns a (:k v ...) list into a dict keyed by keyword text, raising ValueError for an odd-length list or a non-keyword key; field raises TypeError when form is not a Form."
+                 "tests/data/t1/contains/s.tdg: suite header, (why w1 ...), (why w2 ...), (contract c-root :level module :maturity frozen :hierarchy (contains c-a (contract c-b :level function :maturity provisional))), and (contract c-a :level function :maturity frozen)."
+                 "children(model, contract-id) returns the contracts in its contains, in order, resolving ids through index and skipping unresolved ids (lint reports them)."
+                 "No query mutates the model.")
+    :side-effects (none))
+  :hierarchy (contains f-field f-ids f-plist f-children f-of-head)
+  :task (task :kind build :test-path "tests/t1/test_model.py" :artifacts ("src/taskdagger/model.hy")))
+
+(fn-contract f-field
+  ()
+  (:signature "field(form: Form, name: str, default=None) -> Node|default"
+   :entry "tests.adapters.model:field-of")
+  ((fixture "present" :input (:text "(why w1 :term t :text \"x\")" :id "w1" :name "term") :expected-output t)
+   (fixture "index skips bind ports" :input (:text "(contract c-m :level module :maturity provisional :hierarchy (contains f-a f-b) :ordering (sequence f-a f-b) :references (refs (bind (from f-a :port x) (to f-b :port y)) (bind (from f-a :port z) (to f-b :port w)))) (contract f-a :level function :maturity provisional) (contract f-b :level function :maturity provisional)" :id "f-a" :name "level") :expected-output function :notes "the bind (from f-a ...) comes first in the text; index must still return the contract f-a")
+   (fixture "absent gives default" :input (:text "(why w1 :term t :text \"x\")" :id "w1" :name "phase") :expected-output nil)
+   (fixture "not a form" :input (:raw 5 :name "term") :expected-error TypeError :notes "adapter passes :raw straight to field")))
+
+(fn-contract f-ids
+  ()
+  (:signature "ids(node: Node|None) -> list[str]"
+   :entry "tests.adapters.model:ids-of-text")
+  ((fixture "list" :input (:text "(a \"b.c\" d)") :expected-output ("a" "b.c" "d"))
+   (fixture "single" :input (:text "a") :expected-output ("a"))
+   (fixture "integer is not an id" :input (:text "(a 5)") :expected-error TypeError)))
+
+(fn-contract f-plist
+  ()
+  (:signature "plist(node: SList) -> dict[str, Node]"
+   :entry "tests.adapters.model:plist-of-text")
+  ((fixture "pairs" :input (:text "(:a 1 :b x)") :expected-output (:a 1 :b x) :notes "adapter reads :text and returns plist of the first node")
+   (fixture "odd length" :input (:text "(:a)") :expected-error ValueError)))
+
+(fn-contract f-children
+  ()
+  (:signature "children(model: Model, contract-id: str) -> list[Form]"
+   :entry "tests.adapters.model:children-ids")
+  ((fixture "ids and nested forms" :input (:suite "tests/data/t1/contains" :id "c-root") :expected-output ("c-a" "c-b"))
+   (fixture "not a contract" :input (:suite "tests/data/t1/contains" :id "w1") :expected-error KeyError)))
+
+(fn-contract f-of-head
+  ()
+  (:signature "of-head(model: Model, head: str) -> list[Form] in file then position order"
+   :entry "tests.adapters.model:of-head-ids")
+  ((fixture "whys in order" :input (:suite "tests/data/t1/contains" :head "why") :expected-output ("w1" "w2"))
+   (fixture "unknown head" :input (:suite "tests/data/t1/contains" :head "nonsense") :expected-error KeyError)))
+
+(build-module c-tree
+  (wt-tree wt-model)
+  ("F-tree-01")
+  (:description "Finds a suite's root form, the files it reaches in load order, its records and expansion directories, and reports .tdg files the root does not reach. Membership is reachability from the root, never a folder glob."
+   :signature (-> (bundle :root Str) (bundle :root-info Root :diagnostics DiagList))
+   :invariants ("Root(id: str, contains: tuple[str], records-dir: str, views: tuple[tuple[str, str]], expansion-dir: str = 'expanded', reader: str = 'hy') frozen; records-dir is the root's (records :dir ...), else '.taskdagger'; expansion-dir is the root's (expansion :dir ...), else 'expanded' (c-expand's EXP); views are (path, render) pairs in source order; reader is the parsed suite form's :reader, canonical when it says canonical, else hy (dc-fix6-A: read from the tree, never from the text)."
+                "M012 (error, subject = the dir) when the records dir or the expansion dir is absolute, escapes ROOT, is ROOT itself, or is or holds a reached file: output written there could overwrite or delete source. That dir is then replaced by its default (dc-fix6-A)."
+                "freeze-record(root, root-info=None) -> (record, diagnostics): ROOT/RECORDS-DIR/freezes.tdg read with read-file as contract id -> {field: value} for each (freeze ID ... :hash H ...) form, values as read; {} when the file is absent. A file that does not read, or holds any other form, is M013 (error, subject = the file's root-relative path) and gives {}. The record is a node of the tree reached through :records (cv-records); only freeze-contract, promote-contract and break-contract write it (c-store)."
+                "read-root reads ROOT/suite.tdg with read-file and checks its forms with check-form; it never globs. It raises FileNotFoundError when ROOT is not a directory and never raises for user errors."
+                "M003 no root: ROOT/suite.tdg is missing or holds no suite form (subject None; Root None). M004 suite.tdg holds more than one suite form (subject = the second id). M007 suite.tdg holds a form other than its suite form (subject = head). M008 a :contains path names no file (subject = path; dropped). M009 a :contains path is absolute, escapes ROOT, is suite.tdg itself or repeats an earlier entry; a :views path is absolute, escapes ROOT's parent (the package root: views may climb one level, as the skill doc views do) or repeats an earlier view (subject = path; dropped). A ReadError in suite.tdg is one diagnostic with its R code and Root None. V codes from check-form pass through."
+                "reached-files(root-info) = ('suite.tdg',) + contains, in order: the load order of the suite."
+                "orphans(root, root-info) gives M010 (error, subject = path) for each find-suite-files path that is not in reached-files, not under records-dir and not under expansion-dir; archive/ and dot directories are already skipped by find-suite-files. Generated files and records are not spec, so they are never orphans: expansion output lives under expansion-dir (the declared dir, or 'expanded' when none is declared; a declared dir replaces the default, so a stray expanded/ is then reported) and run records, evidence included, live under records-dir."
+                "records-dir(root) returns the root's records-dir, or '.taskdagger' when suite.tdg is missing or unreadable; it never raises for user errors. Every contract that names ROOT/.taskdagger means this directory (cv-records)."
+                "Test suites under tests/data/t1/tree/: bad-dirs = suite.tdg with :contains (\"a.tdg\" \"sub/b.tdg\") :records (records :dir \".\") :expansion (expansion :dir \"sub\"), a.tdg and sub/b.tdg; frozen = suite.tdg with :contains (\"a.tdg\") :records (records :dir \"rec\") :reader canonical, a.tdg and rec/freezes.tdg holding (freeze f-a :recipe 2 :hash \"h1\" :content \"c1\" ...) and (freeze f-b :recipe 2 :hash \"h2\" :broken \"spec error\" ...); bad-record = like frozen without :reader, its rec/freezes.tdg holding one why form; ok = suite.tdg (suite s :title \"t\" :version \"1\" :status draft :contains (\"a.tdg\" \"sub/b.tdg\") :records (records :dir \"rec\")), a.tdg (why w1 :term a :text \"x\"), sub/b.tdg (why w2 :term b :text \"y\"), rec/x.tdg (why w9 :term c :text \"z\"); orphan = suite.tdg with :contains (\"a.tdg\"), a.tdg and stray.tdg (why w3 :term d :text \"q\"); missing = suite.tdg with :contains (\"gone.tdg\"); escape = suite.tdg with :contains (\"../x.tdg\" \"a.tdg\" \"a.tdg\") and a.tdg; two-roots = suite.tdg holding two suite forms s and s2; no-root = a.tdg only; views = suite.tdg with :contains (\"a.tdg\") :views ((view \"../pkg.md\" :render features) (view \"../../out.md\" :render features)) and a.tdg; gen-declared = suite.tdg with :contains (\"a.tdg\") :expansion (expansion :dir \"gen\"), a.tdg, gen/a.tdg and expanded/b.tdg; gen-default = suite.tdg with :contains (\"a.tdg\"), a.tdg and expanded/a.tdg.")
+   :side-effects (reads-files))
+  (f-read-root f-reached-files f-orphans f-records-dir f-freeze-record)
+  "tests/t1/test_tree.py"
+  ("src/taskdagger/tree.hy" "tests/adapters/tree.hy"))
+
+(fn-contract f-read-root
+  ()
+  (:signature "read-root(root: str, vocab: Vocab|None = None) -> tuple[Root|None, list[Diagnostic]]"
+   :side-effects (reads-files)
+   :entry "tests.adapters.tree:root-summary"
+   :description "adapter returns (:codes CODES :contains CONTAINS :records RECORDS-DIR), with nil for contains and records when Root is None")
+  ((fixture "root reaches members" :input (:root "tests/data/t1/tree/ok") :expected-output (:codes () :contains ("a.tdg" "sub/b.tdg") :records "rec"))
+   (fixture "missing member" :input (:root "tests/data/t1/tree/missing") :expected-output (:codes ("M008") :contains () :records ".taskdagger"))
+   (fixture "escaping and repeated paths" :input (:root "tests/data/t1/tree/escape") :expected-output (:codes ("M009" "M009") :contains ("a.tdg") :records ".taskdagger"))
+   (fixture "views may climb to the package root only" :input (:root "tests/data/t1/tree/views") :expected-output (:codes ("M009") :contains ("a.tdg") :records ".taskdagger"))
+   (fixture "two suite forms" :input (:root "tests/data/t1/tree/two-roots") :expected-output (:codes ("M004") :contains () :records ".taskdagger"))
+   (fixture "records dir is the root, expansion dir holds a source file" :input (:root "tests/data/t1/tree/bad-dirs") :expected-output (:codes ("M012" "M012") :contains ("a.tdg" "sub/b.tdg") :records ".taskdagger"))
+   (fixture "no root" :input (:root "tests/data/t1/tree/no-root") :expected-output (:codes ("M003") :contains nil :records nil))
+   (fixture "root directory missing" :input (:root "tests/data/t1/absent") :expected-error FileNotFoundError)))
+
+(fn-contract f-reached-files
+  ()
+  (:signature "reached-files(root-info: Root) -> list[str]"
+   :side-effects (none)
+   :entry "tests.adapters.tree:reached"
+   :description "adapter calls read-root on :root and passes the Root to reached-files; with :raw it passes :raw straight through")
+  ((fixture "load order" :input (:root "tests/data/t1/tree/ok") :expected-output ("suite.tdg" "a.tdg" "sub/b.tdg"))
+   (fixture "not a Root" :input (:raw 5) :expected-error TypeError)))
+
+(fn-contract f-orphans
+  ()
+  (:signature "orphans(root: str, root-info: Root) -> list[Diagnostic]"
+   :side-effects (reads-files)
+   :entry "tests.adapters.tree:orphan-codes"
+   :description "adapter calls read-root on :root, then orphans, and returns the diagnostics")
+  ((fixture "records dir is not orphaned" :input (:root "tests/data/t1/tree/ok") :expected-output ())
+   (fixture "stray file" :input (:root "tests/data/t1/tree/orphan") :expected-output ((Diagnostic :code "M010" :severity error :subject "stray.tdg")))
+   (fixture "declared expansion dir is not orphaned" :input (:root "tests/data/t1/tree/gen-declared") :expected-output ((Diagnostic :code "M010" :severity error :subject "expanded/b.tdg")) :notes "gen/a.tdg is expansion output; expanded/ is no expansion dir once another is declared")
+   (fixture "default expansion dir is not orphaned" :input (:root "tests/data/t1/tree/gen-default") :expected-output ())
+   (fixture "root directory missing" :input (:root "tests/data/t1/absent") :expected-error FileNotFoundError)))
+
+(fn-contract f-records-dir
+  ()
+  (:signature "records-dir(root: str) -> str"
+   :side-effects (reads-files)
+   :entry "taskdagger.tree:records-dir")
+  ((fixture "declared" :input (:root "tests/data/t1/tree/ok") :expected-output "rec")
+   (fixture "default without a root" :input (:root "tests/data/t1/tree/no-root") :expected-output ".taskdagger")
+   (fixture "root must be a string" :input (:root 5) :expected-error TypeError)))
+
+(fn-contract f-freeze-record
+  ()
+  (:signature "freeze-record(root: str, root-info: Root|None = None) -> tuple[dict[str, dict], list[Diagnostic]]"
+   :side-effects (reads-files)
+   :entry "tests.adapters.tree:freeze-summary"
+   :description "adapter returns (:ids SORTED-IDS :broken SORTED-IDS-WITH-BROKEN :codes CODES)")
+  ((fixture "entries by id" :input (:root "tests/data/t1/tree/frozen") :expected-output (:broken ("f-b") :codes () :ids ("f-a" "f-b")))
+   (fixture "no record file" :input (:root "tests/data/t1/tree/ok") :expected-output (:broken () :codes () :ids ()))
+   (fixture "a form that is no freeze" :input (:root "tests/data/t1/tree/bad-record") :expected-output (:broken () :codes ("M013") :ids ()))
+   (fixture "root directory missing" :input (:root "tests/data/t1/absent") :expected-error FileNotFoundError)))
+
+;; ---------------------------------------------------------------- loader
+(build-module c-loader
+  (wt-model)
+  ("F-loader-01" "F-loader-02")
+  (:description "Loads a suite by walking from its root (c-tree): the root file, then each :contains file in order; checks every form against the vocabulary, indexes ids and terms; never stops at the first error."
+   :signature (-> (bundle :root Str) (bundle :model Model :diagnostics DiagList))
+   :invariants ("load-suite calls c-tree read-root, loads exactly the reached-files in order and appends c-tree orphans; it never lists the folder for members. Root diagnostics (M003, M004, M007, M008, M009) and orphan M010 are load diagnostics. Model.files is the reached-files tuple."
+                "load-texts and load-forms take an in-memory file set, closed by construction: the root is the entry named suite.tdg, else the first entry holding a suite form; when that suite form has :contains, every other entry it does not list is M010 and every listed name that is absent is M008; without :contains no reachability check runs."
+                "inventory-decision joins the heads allowed at top level."
+                "source is read by the root's :reader: hy (default) reads every reached file with c-hyreader read-hy-source; canonical reads with c-reader read-text and runs dual-check, and a file that leaves the canonical grammar is M011 (error, subject = file). The reader comes from the parsed root suite form, never from a text match (dc-fix6-A): load-suite takes c-tree Root.reader; load-texts reads its in-memory root entry with Hy (a suite form is plain, so both readers agree on it) and takes that suite form's :reader, so a :reader on any line of the form counts and one inside a comment does not."
+                "load-suite returns a Model even when there are errors; forms that fail check-form are still indexed when their id is readable."
+                "A ReadError in one file becomes one diagnostic with the ReadError code and that file's other forms are skipped; other files still load."
+                "A top-level form whose vocab layer is meta is refused with M005 unless its head is one of suite, term, phase, open-question, scenario, walk, convention, feature, inventory-decision, macro, template, trace; every other meta form (cite, fixture, interface, contains and the like) appears only nested (subject = head)."
+                "Project macro calls (dc-reneg-build1): load-forms first collects the NAME of every top-level (macro NAME ...) form in the reached files. A top-level form whose head is one of those names and not a base head is a macro call: it is kept in source order but not checked with check-form (no V001) and not indexed; its ids exist only after expansion, where c-expand checks the expanded forms (X005 when the head never reaches a base head). Lint takes this model, so it accepts the same heads and checks the expanded output separately. c-vocab check-form stays a pure vocab check."
+                "M001 duplicate id (subject = id, message names both files), M002 duplicate term (subject = term), M003 no root (subject None), M004 more than one suite header, M005 meta form at top level; M007 to M010 come from c-tree."
+                "Adapters that take :texts read it as a flat list name text name text ... and build the dict; a list of odd length raises TypeError."
+                "Test suites under tests/data/t1/ (every on-disk suite has ROOT/suite.tdg; a single-file suite is that file): clean = suite.tdg (header :contains (\"why.tdg\")) + why.tdg holding one why (c-tree M007: suite.tdg holds only its suite form); dup-id = suite.tdg (header :contains (\"a.tdg\" \"b.tdg\")), a.tdg ((why w1 ...)) and b.tdg ((why w1 ...)); one-bad-file = suite.tdg (header :contains (\"bad.tdg\")) + bad.tdg holding \"(why w1\"; no-header = a.tdg with one why and no suite.tdg; orphan-load = clean plus stray.tdg holding one why; fixture-suite = suite.tdg with header + (contract f-add :level function :maturity frozen :interface (interface :entry \"tests.adapters.fixtures:add2\")) with fixtures (:a 1 :b 2) -> 3 and (:a 2 :b 2) -> 4."
+                "Ids are compared as plain strs, so the symbol a and the string \"a\" are the same id."
+                "load-texts(dict name->text) behaves exactly like load-suite over files with those names, for tests."
+                "load-suite and load-texts read their texts into forms and call load-forms; load-forms(dict name->list of nodes) does all indexing and checking, so forms from any source (the CLI legacy path: bridge load-json-forms) load the same way (dc-loader-forms)."
+                "c-loader is the source reader and stays pure (dc-reneg-build6): a contract written as a project macro call is not in its Model. A reader that needs every contract, or derives output from the tree, reads the expanded model, which is loaded through load-suite and then expanded.")
+   :side-effects (reads-files))
+  (f-load-suite f-load-texts f-load-forms)
+  "tests/t1/test_loader.py"
+  ("src/taskdagger/loader.hy"))
+
+(fn-contract f-load-suite
+  ()
+  (:signature "load-suite(root: str, vocab: Vocab|None = None) -> tuple[Model, list[Diagnostic]]"
+   :side-effects (reads-files)
+   :entry "tests.adapters.loader:load-codes")
+  ((fixture "clean suite" :input (:root "tests/data/t1/clean") :expected-output ())
+   (fixture "duplicate id across files" :input (:root "tests/data/t1/dup-id") :expected-output ((Diagnostic :code "M001" :severity error :subject "w1")))
+   (fixture "read error isolated" :input (:root "tests/data/t1/one-bad-file") :expected-output ((Diagnostic :code "R001" :severity error :subject "bad.tdg")))
+   (fixture "no header" :input (:root "tests/data/t1/no-header") :expected-output ((Diagnostic :code "M003" :severity error)))
+   (fixture "file the root does not reach" :input (:root "tests/data/t1/orphan-load") :expected-output ((Diagnostic :code "M010" :severity error :subject "stray.tdg")))
+   (fixture "missing root" :input (:root "tests/data/t1/absent") :expected-error FileNotFoundError)))
+
+(fn-contract f-load-texts
+  ()
+  (:signature "load-texts(texts: dict[str, str], vocab: Vocab|None = None) -> tuple[Model, list[Diagnostic]]"
+   :entry "tests.adapters.loader:load-texts-codes")
+  ((fixture "nested cite at top level" :input (:texts ("s.tdg" "(suite s :title \"t\" :version \"1\" :status draft) (cite :quote \"q\")")) :expected-output ((Diagnostic :code "M005" :severity error :subject "cite")))
+   (fixture "duplicate term" :input (:texts ("s.tdg" "(suite s :title \"t\" :version \"1\" :status draft) (term x :cat form :text \"a\") (term x :cat form :text \"b\")")) :expected-output ((Diagnostic :code "M002" :severity error :subject "x")))
+   (fixture "bind ports are not ids" :input (:texts ("s.tdg" "(suite s :title \"t\" :version \"1\" :status draft) (contract c-m :level module :maturity provisional :hierarchy (contains f-a f-b) :ordering (sequence f-a f-b) :references (refs (bind (from f-a :port x) (to f-b :port y)) (bind (from f-a :port z) (to f-b :port w)))) (contract f-a :level function :maturity provisional) (contract f-b :level function :maturity provisional)")) :expected-output () :notes "from and to name a contract by reference; they are never addressable, so two binds from f-a give no M001")
+   (fixture "unlisted in-memory file" :input (:texts ("suite.tdg" "(suite s :title \"t\" :version \"1\" :status draft :contains (\"a.tdg\"))" "a.tdg" "(why w1 :term a :text \"x\")" "b.tdg" "(why w2 :term b :text \"y\")")) :expected-output ((Diagnostic :code "M010" :severity error :subject "b.tdg")))
+   (fixture "project macro and its call" :input (:texts ("s.tdg" "(suite s :title \"t\" :version \"1\" :status draft) (macro leaf (id) :doc \"d\" (form-of \"contract\" id :level (sym \"function\") :maturity (sym \"provisional\"))) (leaf f-a)")) :expected-output () :notes "macro is allowed at top level (M005) and its call head gives no V001")
+   (fixture "reader on a continuation line" :input (:texts ("suite.tdg" "(suite s :title \"t\" :version \"1\" :status draft\n  :reader canonical :contains (\"a.tdg\"))" "a.tdg" "(why w1 :term a :text \"x\" :aspirational [true])")) :expected-output ((Diagnostic :code "R006" :severity error :subject "a.tdg") (Diagnostic :code "M008" :severity error :subject "a.tdg")) :notes "the canonical reader refuses brackets; the file that fails to read is then absent")
+   (fixture "odd-length texts" :input (:texts ("x")) :expected-error TypeError :notes "odd-length list")))
+
+(fn-contract f-load-forms
+  ()
+  (:signature "load-forms(named: dict[str, list[Node]], root: str = '.', vocab: Vocab|None = None) -> tuple[Model, list[Diagnostic]]"
+   :side-effects (none)
+   :entry "tests.adapters.loader:load-forms-codes")
+  ((fixture "forms load like text" :input (:texts ("s.tdg" "(suite s :title \"t\" :version \"1\" :status draft) (term x :cat form :text \"a\") (term x :cat form :text \"b\")")) :expected-output ((Diagnostic :code "M002" :severity error :subject "x")) :notes "adapter reads each text with read-text into forms, calls load-forms with name -> forms, returns the diagnostics")
+   (fixture "named must be a dict" :input (:raw ("x")) :expected-error TypeError :notes "adapter passes :raw straight to load-forms")))
+
+(build-module c-base
+  (wt-base wt-expand)
+  ("F-core-01" "F-core-03" "F-core-04" "F-out-20" "F-out-35" "F-vocab-16")
+  (:description "The base language every project gets: the tool-side Hy macros and runtime that define and evaluate tree forms. A tree form is Hy code: evaluated in the base environment it returns its value (a contract record, a citation verdict, a sentence, a truth value). Project forms are macro definitions in the tree, reached from the root."
+   :signature (-> (bundle :macros MacroTable :effects Dict) (bundle :env Env))
+   :invariants ("BASE-HEADS = the heads the shipped vocab files declare (c-vocab). Each has a base macro of the same name whose expansion is that form's canonical record; c-expand adds the derived parts. A project macro may not take a base head (X003)."
+                "(macro NAME (PARAM ...) :doc STR BODY) defines a project macro; base turns it into Hy's defmacro with the same params and body. Macro bodies are ordinary Hy; quasiquote, unquote, brackets and the base helpers (form-of HEAD-STR ARG ...), (sym STR) and (kw STR) are all allowed, and the names true and false are the booleans, as the tree writes them (dc-fix6-A: a check predicate such as (check never :of ID false) evaluates). The canonical grammar binds expanded output only, so the restriction that let the in-house reader read macro text is dropped."
+                "base-env(macros, effects) returns an Env holding the base macros, the project macros and the injected effects as names. Effects are fetch, clock, read-file and two handlers that later tiers provide (dc-tier-direction): match-quote, the citation matcher, and gloss, the gloss renderer. The caller injects all of them; c-base imports no taskdagger module above t1. eval-form(node, env) reads the node's canonical text with Hy and evaluates it in env. base-env injects no other names. Code a project writes in a macro body may import what it likes: that code is the project's own and outside this purity guarantee (no sandbox is claimed)."
+                "(cite :url U :file F :quote Q) evaluates to Verdict(verdict, detail) by calling the injected match-quote with the text the injected fetch or read-file returns; verdict is ok, mismatch or unreachable. A claim evaluates to the list of its cites' verdicts. Citations are runnable, never inert text."
+                "(check NAME :of ID PRED) is a runnable predicate: PRED is a Hy expression over the bound names model and node (the form ID names). run-check returns (:name NAME :of ID :held BOOL); a PRED that raises gives Diagnostic X020 (error, subject 'check NAME'). Predicates read; they never write."
+                "A gloss form evaluates to its controlled-English sentence through the injected gloss handler; a gloss verb may be a project macro that expands to base verbs."
+                "BaseError(code): X001 a form evaluated to a value of the wrong kind for its slot (subject = head), X003 a project macro takes a base head (subject = name), X021 a form needs an effect that was not injected (subject = the effect name).")
+   :side-effects (none))
+  (f-base-env f-eval-form f-run-check)
+  "tests/t1/test_base.py"
+  ("src/taskdagger/base.hy" "tests/adapters/base.hy"))
+
+(fn-contract f-base-env
+  ()
+  (:signature "base-env(macros: MacroTable|None = None, effects: dict|None = None) -> Env"
+   :side-effects (none)
+   :entry "tests.adapters.base:env-summary"
+   :description "adapter builds base-env with project macros named in :macros (each a trivial macro of that name) and reports which names the Env holds")
+  ((fixture "base heads present" :input () :expected-output (:has-contract true :has-cite true :has-check true :has-macro true :has-form-of true))
+   (fixture "project macro takes a base head" :input (:macros ("contract")) :expected-error (BaseError "X003"))))
+
+(fn-contract f-eval-form
+  ()
+  (:signature "eval-form(node: Node, env: Env) -> Any"
+   :side-effects (none)
+   :entry "tests.adapters.base:eval-text"
+   :description "adapter reads :macros-text (project macro definitions) and :text with read-text, builds base-env with injected fakes: an in-memory read-file over :files ((NAME TEXT) ...) and a substring match-quote (ok when the quote occurs in the text, else mismatch), left out when :no-matcher is true; evaluates the last form and returns its value as data")
+  ((fixture "citation is a function" :input (:text "(cite :file \"inv.md\" :quote \"abc\")" :files (("inv.md" "xx abc yy"))) :expected-output (:verdict "ok"))
+   (fixture "citation mismatch" :input (:text "(cite :file \"inv.md\" :quote \"abd\")" :files (("inv.md" "xx abc yy"))) :expected-output (:verdict "mismatch"))
+   (fixture "project macro expands and runs" :input (:macros-text "(macro twice (x) :doc \"Doubles x.\" (+ x x))" :text "(twice 3)") :expected-output 6)
+   (fixture "wrong kind for a slot" :input (:text "(cite :file 5 :quote \"a\")" :files ()) :expected-error (BaseError "X001"))
+   (fixture "matcher not injected" :input (:text "(cite :file \"inv.md\" :quote \"abc\")" :files (("inv.md" "xx abc yy")) :no-matcher true) :expected-error (BaseError "X021"))))
+
+(fn-contract f-run-check
+  ()
+  (:signature "run-check(check: Node, model: Model, env: Env) -> dict|Diagnostic"
+   :side-effects (none)
+   :entry "tests.adapters.base:check-text"
+   :description "adapter loads :tree with load-texts, reads :check, runs run-check and returns the result as data")
+  ((fixture "predicate holds" :input (:tree "(contract f-a :level function :maturity frozen :fixtures ((fixture \"x\" :input () :expected-output 1)))" :check "(check has-fixtures :of f-a (> (len (get node \"fixtures\")) 0))") :expected-output (:name "has-fixtures" :of "f-a" :held true))
+   (fixture "predicate fails" :input (:tree "(contract f-a :level function :maturity frozen)" :check "(check has-fixtures :of f-a (> (len (or (get node \"fixtures\") ())) 0))") :expected-output (:name "has-fixtures" :of "f-a" :held false))
+   (fixture "predicate raises" :input (:tree "(contract f-a :level function :maturity frozen)" :check "(check bad :of f-a (/ 1 0))") :expected-output ((Diagnostic :code "X020" :severity error :subject "check bad")))))
+
+(build-module c-expand
+  (wt-expand wt-tree)
+  ("F-core-02" "F-core-05" "F-out-21")
+  (:description "Expansion pipeline: collect the tree's macro definitions, macro-expand every reached form until its head is a base head, and produce every generated output (contracts with fixtures, fixture stubs, work-order sections, generated docs) as canonical text keyed by path. Same tree, same bytes."
+   :signature (-> (bundle :model Model) (bundle :expansion Expansion :diagnostics DiagList))
+   :invariants ("collect-macros(model) -> (MacroTable, diagnostics): every (macro ...) form reached from the root, in load order. X004 duplicate macro name (subject = name; the later one dropped); X003 a macro takes a base head."
+                "expand-tree(model, macros, generators=()) -> Expansion(forms: tuple of (id, Node), outputs: dict path -> str, diagnostics): each reached form is expanded with Hy's macroexpand until its head is a base head. X005 when the final head is not a base head (subject = head). The expansion stack is carried into nested calls, so it holds every call being expanded, outer ones included (dc-fix6-A). X002 (subject = macro name, pos = the call) when a call's canonical text is already on the stack (a cycle), when an earlier call of the same macro on the stack is homeomorphically embedded in the new call (an expansion that only grows: by Kruskal's tree theorem every endless expansion reaches such a pair, so termination rests on no chosen count; atoms embed by equality, a non-negative Int in any Int at least as large), or when the host raises RecursionError; never a RecursionError, a hang or an exception without a code. X008 (error, subject = macro name, pos = the call) when a project macro raises while expanding (wrong arity, an error in its body); that form is dropped and every other form still expands."
+                "Forms a project macro call makes are checked like source forms (dc-fix6-A): each made top-level form is checked with c-vocab check-form (V codes) and the expanded forms are checked for duplicate ids and terms (M001, M002) where a made form is involved; each such diagnostic carries the call's position. Base forms were checked by the loader already and are not reported twice."
+                "Maturity comes from the freeze record, never from source (dc-fix6-A, S1). With a RECORD (c-tree freeze-record) every expanded contract gets :maturity stamped: no entry -> provisional (observed when the source says observed: that is an extraction claim, not a gate outcome); an entry with :broken -> broken; an entry whose :content differs from content-digest of the expanded contract -> broken (edited after its freeze, S2); else frozen. The stamp replaces a source :maturity token in place, else is inserted after :level's value, else after the id. A source :maturity of frozen or broken is X009 (error, subject = the contract id) and is ignored: only freeze-contract and renegotiation write gate outcomes, in the record. A source :maturity provisional equals the default and gives nothing. content-digest(node) = SHA-256 hex of write-canonical of the expanded contract without :maturity: the whole contract as the spec states it."
+                "Outputs come from expanded base forms only. expand-tree itself writes EXP/FILE.tdg: write-canonical of each expanded contract, one form per line, grouped by the source file that held the call, FILE being that source file's name. Generators are injected by the caller as an ordered tuple (dc-tier-direction); c-expand runs them in the order given. After the core expansion each generator runs over the expanded model and adds outputs keyed by root-relative path, inside or outside EXP (work orders and views live where the root's :outputs rows say). A generator that writes a path already produced raises ExpandError X006. Every generated file of a suite is an expansion output: there is no second pipeline."
+                "EXP is the root's (expansion :dir D), default \"expanded\". Files under EXP are never authored: the expansion lint fails on any byte that differs from re-expansion. Comments and layout in source never reach outputs; each .tdg output starts ';; generated by taskdagger expand from suite DIGEST; do not edit', each .md output starts '<!-- generated by taskdagger from suite DIGEST; do not edit -->'."
+                "expand-tree(model, macros, generators=(), record=None) stamps with RECORD when given; without one maturity is left as the source states it (in-memory models, which have no record). expansion-dir(model) is EXP, or the default when the declared dir is one c-tree reports M012 for, so output never lands on source. suite-digest(model) = first 16 hex of SHA-256 over write-source of each top-level source form joined by newlines: a macro body using Hy brackets digests, never raises (dc-fix6-A)."
+                "expansion-digest(expansion) = SHA-256 hex of every output joined in sorted path order as PATH, NUL, TEXT, NUL. contract-digest(expansion, id, hasher) = hasher(node) for the expanded contract node with that id (KeyError for an unknown id). The hasher is injected (dc-tier-direction): callers pass the hash recipe they freeze with (recipe v2); c-expand imports nothing from t2. A freeze hashes expanded output, never source text."
+                "expanded output is canonical; a Code node left in an expanded form is X007 (error, subject = the form id)."
+                "A tree without macro definitions expands every base form to its canonical record, so a suite written only in base forms is valid as is; project macros are how a project gets terse shorthand (F-out-21)."
+                "A suite's contracts may be written as project macro calls in source files, with the contract files becoming the expansion dir EXP, generated and checked; c-expand treats such a suite like any other."
+                "expanded(model, record=None) -> (Model, Expansion|None) is the model every consumer reads (dc-reneg-build6): macro definitions are dropped and each macro call is replaced by its expanded base forms, kept in the file that held the call; base forms stay as they are; with a RECORD every contract's maturity is stamped. With no project macro and no record the model is returned unchanged and the expansion is None. load-expanded(root, vocab=None) -> (Model, diagnostics) is c-loader load-suite followed by expanded with the root's freeze record; its diagnostics are the load diagnostics, then the record's M013, then collect-macros' X003 and X004, then the expansion's diagnostics (X002, X005, X007, X008, X009, and V, M001, M002 of made forms); FileNotFoundError when ROOT is missing. Every reader of contracts or of the tree for derived output loads through load-expanded: the CLI handlers (load-model), views, docs, the plan, readiness, stubs, work orders and every adapter that loads a suite for its contracts. c-loader stays the source reader and the expansion lint expands from source."
+                "Test suite tests/data/t1/macro-contracts holds contracts only as project macro calls: suite.tdg (header :contains (\"macros.tdg\" \"calls.tdg\") :views ((view \"P.md\" :render plan-summary))); macros.tdg defines the macros project, tier and leaf; calls.tdg holds only calls: (project mc-p (c-m)), (tier c-m (f-a f-b)), (leaf f-a ...) and (leaf f-b ...); each leaf is a function contract with :entry tests.adapters.fixtures:add2, one fixture (:a 1 :b 2) -> 3 and a build task. Later units load it to show that they see contracts that exist only as macro calls.")
+   :side-effects (reads-files))
+  (f-collect-macros f-expand-tree f-expansion-digest f-contract-digest f-expanded f-load-expanded)
+  "tests/t1/test_expand.py"
+  ("src/taskdagger/expand.hy" "tests/adapters/expand.hy"))
+
+(fn-contract f-collect-macros
+  ()
+  (:signature "collect-macros(model: Model) -> tuple[MacroTable, list[Diagnostic]]"
+   :side-effects (none)
+   :entry "tests.adapters.expand:macro-names"
+   :description "adapter loads :texts with load-texts and returns (:names NAMES :codes CODES)")
+  ((fixture "macros in load order" :input (:texts ("s.tdg" "(suite s :title \"t\" :version \"1\" :status draft) (macro leaf (id) :doc \"d\" (form-of \"contract\" id :level (sym \"function\") :maturity (sym \"provisional\"))) (macro twice (x) :doc \"d\" (+ x x))")) :expected-output (:names ("leaf" "twice") :codes ()))
+   (fixture "duplicate macro" :input (:texts ("s.tdg" "(suite s :title \"t\" :version \"1\" :status draft) (macro twice (x) :doc \"d\" (+ x x)) (macro twice (y) :doc \"d\" (* 2 y))")) :expected-output (:names ("twice") :codes ("X004")))
+   (fixture "base head taken" :input (:texts ("s.tdg" "(suite s :title \"t\" :version \"1\" :status draft) (macro contract (x) :doc \"d\" x)")) :expected-output (:names () :codes ("X003")))
+   (fixture "not a Model" :input (:raw 5) :expected-error TypeError :notes "adapter passes :raw straight to collect-macros")))
+
+(fn-contract f-expand-tree
+  ()
+  (:signature "expand-tree(model: Model, macros: MacroTable, generators: tuple = ()) -> Expansion"
+   :side-effects (none)
+   :entry "tests.adapters.expand:expand-summary"
+   :description "adapter loads :texts, collects macros, expands with the fake generators named in :fakes (default none; view writes one file V.md, dup-view writes the same V.md) and returns (:outputs SORTED-PATHS :contracts SORTED-IDS :codes CODES)")
+  ((fixture "macro call compiles to a contract" :input (:texts ("s.tdg" "(suite s :title \"t\" :version \"1\" :status draft :contains (\"m.tdg\"))" "m.tdg" "(macro leaf (id) :doc \"d\" (form-of \"contract\" id :level (sym \"function\") :maturity (sym \"provisional\"))) (leaf f-a)")) :expected-output (:outputs ("expanded/m.tdg") :contracts ("f-a") :codes ()))
+   (fixture "base forms expand as themselves" :input (:texts ("s.tdg" "(suite s :title \"t\" :version \"1\" :status draft :contains (\"c.tdg\"))" "c.tdg" "(contract f-b :level function :maturity provisional)")) :expected-output (:outputs ("expanded/c.tdg") :contracts ("f-b") :codes ()))
+   (fixture "quasiquote macro compiles" :input (:texts ("s.tdg" "(suite s :title \"t\" :version \"1\" :status draft :contains (\"m.tdg\"))" "m.tdg" "(macro leaf (id) :doc \"d\" `(contract ~id :level function :maturity provisional)) (leaf f-a)")) :expected-output (:outputs ("expanded/m.tdg") :contracts ("f-a") :codes ()))
+   (fixture "macro cycle" :input (:texts ("s.tdg" "(suite s :title \"t\" :version \"1\" :status draft) (macro a (x) :doc \"d\" (form-of \"b\" x)) (macro b (x) :doc \"d\" (form-of \"a\" x)) (a 1)")) :expected-output (:outputs () :contracts () :codes ("X002")))
+   (fixture "cycle through a nested call" :input (:texts ("s.tdg" "(suite s :title \"t\" :version \"1\" :status draft) (macro a (x) :doc \"d\" `(contract ~x :level function :doc (a ~x))) (a f-a)")) :expected-output (:outputs () :contracts () :codes ("X002")))
+   (fixture "expansion that only grows" :input (:texts ("s.tdg" "(suite s :title \"t\" :version \"1\" :status draft) (macro g (x) :doc \"d\" `(g (~x))) (g 1)")) :expected-output (:outputs () :contracts () :codes ("X002")))
+   (fixture "macro body with brackets" :input (:texts ("s.tdg" "(suite s :title \"t\" :version \"1\" :status draft :contains (\"m.tdg\"))" "m.tdg" "(macro leaf (id) :doc \"d\" (let [x id] `(contract ~x :level function))) (leaf f-a)")) :expected-output (:outputs ("expanded/m.tdg") :contracts ("f-a") :codes ()))
+   (fixture "macro that raises" :input (:texts ("s.tdg" "(suite s :title \"t\" :version \"1\" :status draft :contains (\"m.tdg\"))" "m.tdg" "(macro leaf (id) :doc \"d\" `(contract ~id :level function)) (leaf f-a f-b) (leaf f-c)")) :expected-output (:outputs ("expanded/m.tdg") :contracts ("f-c") :codes ("X008")))
+   (fixture "made forms are vocab and id checked" :input (:texts ("s.tdg" "(suite s :title \"t\" :version \"1\" :status draft :contains (\"m.tdg\"))" "m.tdg" "(macro leaf (id) :doc \"d\" `(contract ~id :level function :maturty provisional)) (leaf f-a) (leaf f-a)")) :expected-output (:outputs ("expanded/m.tdg") :contracts ("f-a" "f-a") :codes ("V006" "V006" "M001")))
+   (fixture "unknown final head" :input (:texts ("s.tdg" "(suite s :title \"t\" :version \"1\" :status draft) (frob 1)")) :expected-output (:outputs () :contracts () :codes ("X005")))
+   (fixture "generator output joins the expansion" :input (:texts ("s.tdg" "(suite s :title \"t\" :version \"1\" :status draft :contains (\"c.tdg\"))" "c.tdg" "(contract f-b :level function :maturity provisional)") :fakes ("view")) :expected-output (:outputs ("V.md" "expanded/c.tdg") :contracts ("f-b") :codes ()))
+   (fixture "view path emitted twice" :input (:texts ("s.tdg" "(suite s :title \"t\" :version \"1\" :status draft)") :fakes ("view" "dup-view")) :expected-error (ExpandError "X006"))
+   (fixture "not a Model" :input (:raw 5) :expected-error TypeError :notes "adapter passes :raw straight to expand-tree")))
+
+(fn-contract f-expansion-digest
+  ()
+  (:signature "expansion-digest(expansion: Expansion) -> str"
+   :side-effects (none)
+   :entry "tests.adapters.expand:digest-facts"
+   :description "adapter expands :texts twice, once with the source reformatted (extra spaces and a comment), and returns (:equal B :length L)")
+  ((fixture "reproducible and layout-free" :input (:texts ("s.tdg" "(suite s :title \"t\" :version \"1\" :status draft) (contract f-b :level function :maturity provisional)")) :expected-output (:equal true :length 64))
+   (fixture "not an Expansion" :input (:raw 5) :expected-error TypeError)))
+
+(fn-contract f-contract-digest
+  ()
+  (:signature "contract-digest(expansion: Expansion, id: str, hasher: Callable[[Node], str]) -> str"
+   :side-effects (none)
+   :entry "tests.adapters.expand:digest-of"
+   :description "adapter loads :texts, expands, and calls contract-digest for :id with a fake hasher that returns write-canonical of the node")
+  ((fixture "hasher sees the expanded contract" :input (:texts ("s.tdg" "(suite s :title \"t\" :version \"1\" :status draft :contains (\"m.tdg\"))" "m.tdg" "(macro leaf (id) :doc \"d\" `(contract ~id :level function :maturity provisional)) (leaf f-a)") :id "f-a") :expected-output "(contract f-a :level function :maturity provisional)")
+   (fixture "unknown id" :input (:texts ("s.tdg" "(suite s :title \"t\" :version \"1\" :status draft)") :id "f-z") :expected-error KeyError)))
+
+(fn-contract f-expanded
+  ()
+  (:signature "expanded(model: Model) -> tuple[Model, Expansion|None]"
+   :side-effects (none)
+   :entry "tests.adapters.expand:expanded-summary"
+   :description "adapter loads :texts with load-texts, calls expanded and returns (:contracts SORTED-IDS :files FILES :expansion BOOL): the contract ids of the expanded model, the sorted files holding them, and whether an expansion was made")
+  ((fixture "macro call becomes a contract in its file" :input (:texts ("s.tdg" "(suite s :title \"t\" :version \"1\" :status draft :contains (\"m.tdg\"))" "m.tdg" "(macro leaf (id) :doc \"d\" `(contract ~id :level function :maturity provisional)) (leaf f-a)")) :expected-output (:contracts ("f-a") :expansion true :files ("m.tdg")))
+   (fixture "base forms only: the model as is" :input (:texts ("s.tdg" "(suite s :title \"t\" :version \"1\" :status draft :contains (\"c.tdg\"))" "c.tdg" "(contract f-b :level function :maturity provisional)")) :expected-output (:contracts ("f-b") :expansion false :files ("c.tdg")))
+   (fixture "not a Model" :input (:raw 5) :expected-error TypeError :notes "adapter passes :raw straight to expanded")))
+
+(fn-contract f-load-expanded
+  ()
+  (:signature "load-expanded(root: str, vocab: Vocab|None = None) -> tuple[Model, list[Diagnostic]]"
+   :side-effects (reads-files)
+   :entry "tests.adapters.expand:load-expanded-summary"
+   :description "adapter calls load-expanded and returns (:contracts SORTED-IDS :codes CODES); with :maturity true it returns (:codes CODES :maturity (ID M ...)), each contract's stamped maturity in load order")
+  ((fixture "contracts written as macro calls" :input (:root "tests/data/t1/macro-contracts") :expected-output (:codes () :contracts ("c-m" "f-a" "f-b" "mc-p")) :notes "c-loader load-suite alone indexes none of these contracts: each exists only as a project macro call")
+   (fixture "maturity stamped from the freeze record" :input (:root "tests/data/t1/stamp" :maturity true) :expected-output (:codes ("X009") :maturity ("f-a" "frozen" "f-b" "provisional" "f-c" "observed" "f-d" "broken" "f-e" "broken")))
+   (fixture "missing root" :input (:root "tests/data/t1/absent") :expected-error FileNotFoundError)))
+
+(build-module c-fixtures
+  (wt-contracts wt-state)
+  ("F-docs-06")
+  (:description "Runs a contract's fixtures against its :entry and returns evidence. Makes every fixture in every suite executable."
+   :signature (-> (bundle :model Model :contract Str) (bundle :evidence EvidenceList))
+   :invariants ("norm treats a list as a plist only when it has even length, every even position is a keyword and at least one value position is not a keyword; a list of keywords only is positional and its order matters."
+                "from-data and norm raise ValueError on a duplicate plist key."
+                "Evidence(contract: str, label: str, ok: bool, detail: str, actual: str|None, at: str) frozen; actual is the canonical form of to-data(result) or the exception as (ClassName \"code\")."
+                "from-data turns fixture input into Python values: () becomes [] (at the top level of :input it means no keyword arguments); a non-empty list made only of keyword-value pairs becomes a dict whose keys are the keyword names verbatim (no underscore/hyphen rewriting); true/false become bools, nil becomes None, other lists become lists, other atoms stay nodes."
+                "to-data turns results into nodes: None->nil, bool->true/false, int->Int, str->Str (Sym/Kw kept), list/tuple->SList, dict->plist, Diagnostic->(Diagnostic :code Str :severity Sym :subject Str) with :subject omitted when None, other dataclasses->(TypeName :field value ...) in field order, Evidence and other records the same way."
+                "Dict keys become keywords verbatim (str(key), no underscore/hyphen rewriting), so data keys round-trip unchanged through from-data and to-data; dataclass field names become keywords via hy.unmangle (they are Hy identifiers); dict keys are sorted."
+                "Only the top-level :input keywords are call arguments: each reaches the entry as a keyword argument named by hy.mangle of the keyword, which is how a Hy defn parameter of that name is spelled, so adapters need no unmangle step; nested dict keys are never mangled."
+                "An adapter passes error inputs straight to the function under test; it never raises itself."
+                "An output fixture passes when write-canonical(norm(to-data(result))) equals write-canonical(norm(expected-output)), where norm, at every depth, rewrites each list made only of keyword-value pairs (a keyword plist) with its pairs sorted by key: keyword plists compare as maps and key order is ignored. Other lists keep their order."
+                "When expected-output is a list made only of (Diagnostic ...) forms, actual and expected are compared as multisets: both lists sorted by canonical text, then compared (dc-diag-multiset)."
+                "An error fixture passes when the raised exception's class name equals the expected symbol and, when a code string is given, its .code attribute equals it; a fixture that expects an error and returns normally fails."
+                "The :entry 'pkg.mod:name' is imported after importing hy, and name is hy-mangled; a missing module or attribute is a failed evidence item, never an exception."
+                "A fixture with both or neither of :expected-output and :expected-error is a failed evidence item with detail 'malformed fixture'."
+                "fixture-file paths are resolved with resolve-in-root against the suite root and their forms are run as if inline."
+                "The clock is injected (now parameter, default utc-now) so evidence is reproducible in tests.")
+   :side-effects (imports-modules reads-files))
+  (f-to-data f-from-data f-run-fixture f-run-contract)
+  "tests/t1/test_fixtures.py"
+  ("src/taskdagger/fixtures.hy"))
+
+(fn-contract f-to-data
+  ()
+  (:signature "to-data(x) -> Node"
+   :entry "tests.adapters.fixtures:to-data-canonical")
+  ((fixture "dict sorted, None and bools" :input (:py "{'b': None, 'a': [True, 2]}") :expected-output "(:a (true 2) :b nil)" :notes "adapter evaluates the Python literal with ast.literal_eval, then returns write-canonical(to-data(x))")
+   (fixture "unsupported value" :input (:py "1.5") :expected-error TypeError)
+   (fixture "data keys verbatim" :input (:py "{'test_path': 1, 'b-c': 2}") :expected-output "(:b-c 2 :test_path 1)" :notes "no underscore/hyphen rewriting; keys sorted")))
+
+(fn-contract f-from-data
+  ()
+  (:signature "from-data(node: Node) -> Python value"
+   :entry "tests.adapters.fixtures:from-data-repr")
+  ((fixture "plist to dict" :input (:text "(:a-b 1 :c (true nil))") :expected-output "{'a-b': 1, 'c': [True, None]}" :notes "keys verbatim")
+   (fixture "odd plist is a list" :input (:text "(:a 1 :b)") :expected-output "[Kw('a'), 1, Kw('b')]" :notes "adapter prints repr; Kw repr is Kw('name')")
+   (fixture "not a node" :input (:py "{1: 2}") :expected-error TypeError :notes "adapter passes ast.literal_eval(py) straight to from-data")))
+
+(fn-contract f-run-fixture
+  ()
+  (:signature "run-fixture(model: Model, contract: Form, fixture: Node, resolve=import-entry, now=utc-now) -> Evidence"
+   :entry "tests.adapters.fixtures:run-sample-fixture")
+  ((fixture "passing output fixture" :input (:sample "pass") :expected-output (:ok true) :notes "adapter builds a contract with :entry \"tests.adapters.fixtures:add2\"; pass = input (:a 1 :b 2) expected 3; wrong = expected 4; error-code = entry raising a class with .code \"Z1\", expected (ZErr \"Z1\"); no-entry = entry \"nope.mod:f\"; both-expectations = both fields set; now = fixed \"2026-01-01T00:00:00Z\"")
+   (fixture "wrong output fails" :input (:sample "wrong") :expected-output (:ok false))
+   (fixture "error fixture with code" :input (:sample "error-code") :expected-output (:ok true))
+   (fixture "missing entry" :input (:sample "no-entry") :expected-output (:ok false))
+   (fixture "malformed fixture" :input (:sample "both-expectations") :expected-output (:ok false))
+   (fixture "plist key order ignored" :input (:sample "unordered") :expected-output (:ok true) :notes "unordered = entry returning {'b': 1, 'a': (:y 2 :x 3)} as a dict, expected (:b 1 :a (:x 3 :y 2)); keyword plists compare as maps at every depth")
+   (fixture "kwargs mangled" :input (:sample "kwargs") :expected-output (:ok true) :notes "kwargs = entry defined in Hy as (defn f [* test-path] test-path), input (:test-path \"p\"), expected \"p\"")
+   (fixture "unknown sample" :input (:sample "nope") :expected-error KeyError)))
+
+(fn-contract f-run-contract
+  ()
+  (:signature "run-contract(model: Model, contract-id: str, ...) -> list[Evidence], one per fixture in order; contracts without an :entry give one failed item 'no entry'"
+   :entry "tests.adapters.fixtures:run-contract-oks")
+  ((fixture "all fixtures run" :input (:suite "tests/data/t1/fixture-suite" :id "f-add") :expected-output (true true))
+   (fixture "unknown contract" :input (:suite "tests/data/t1/fixture-suite" :id "nope") :expected-error KeyError)))
+
+(build-module c-pack
+  (wt-tree)
+  ("F-tree-02")
+  (:description "pack writes the whole tree, as the root reaches it, into one canonical s-expression file that carries every member's source text verbatim; unpack splits it back into the member files byte for byte."
+   :signature (-> (bundle :root Str) (bundle :pack Str))
+  :invariants ("Pack text = write-canonical of (taskdagger-pack :version 2 :root ID FILE ... RECORD ...) and one newline. FILE = (file PATH TEXT) for each reached-files path in order and TEXT is that file's text as read (UTF-8, line ends kept). RECORD = (record PATH TEXT) for every .tdg file under the root's records dir, PATH root-relative, sorted and TEXT verbatim, because the freeze record holds every frozen contract's maturity (dc-fix6-D, r6d-10). Views are not packed; the root form carries their declarations."
+               "Members and records are carried as source text, never re-read or re-written (dc-fix6-A): any syntax the root's :reader takes, Hy brackets, backtick, comments anywhere and layout included, packs. A file holding a control character other than newline and tab, which a canonical string cannot spell, raises PackError P001 (subject = path)."
+               "pack-tree calls c-tree read-root; its first error diagnostic raises PackError P005 carrying that code."
+               "unpack-tree(text, out-dir) reads exactly one taskdagger-pack form whose file entries are each (file PATH TEXT) and record entries each (record PATH TEXT) (else PackError P002), refuses a path that is absolute, escapes out-dir or repeats (P003) and an out-dir that exists and is not empty (P004), then writes each member and record TEXT unchanged with atomic-write. It returns the written paths in pack order. pack-files ignores record entries, pack-records lists them, and pack-texts gives {PATH: source text} of the files alone."
+               "pack-tree(unpack-tree(P)) equals P byte for byte for every pack P, and unpack-tree(pack-tree(S)) reproduces every member file and run record of S byte for byte."
+               "pack-check(root) gives P010 (warning, subject = path) for each reached file the pack cannot carry (P001's condition), else ()."
+               "Test suites under tests/data/t1/pack/: ok = suite.tdg (header :contains (\"a.tdg\")) and a.tdg holding one comment line, a blank line and (why w1 :term t :text \"x\"); loose = ok with extra spaces inside the why; inner-comment = ok with a comment line inside the why; crlf = suite.tdg alone, its one line ended by CR LF; records = ok plus .taskdagger/freezes.tdg holding one freeze line.")
+   :side-effects (reads-files writes-files))
+  (f-pack-tree f-unpack-tree f-pack-check)
+  "tests/t1/test_pack.py"
+  ("src/taskdagger/pack.hy" "tests/adapters/pack.hy"))
+
+(fn-contract f-pack-tree
+  ()
+  (:signature "pack-tree(root: str, vocab: Vocab|None = None) -> str"
+   :side-effects (reads-files)
+   :entry "tests.adapters.pack:pack-summary"
+   :description "adapter packs :root and returns (:files PATHS :canonical BOOL :verbatim BOOL): canonical true when the text is write-canonical of its one form plus a newline, verbatim true when every file entry's TEXT equals that file's bytes")
+  ((fixture "packs reached files" :input (:root "tests/data/t1/pack/ok") :expected-output (:canonical true :files ("suite.tdg" "a.tdg") :verbatim true))
+   (fixture "comment inside a form is carried" :input (:root "tests/data/t1/pack/inner-comment") :expected-output (:canonical true :files ("suite.tdg" "a.tdg") :verbatim true))
+   (fixture "control character" :input (:root "tests/data/t1/pack/crlf") :expected-error (PackError "P001"))
+   (fixture "no root" :input (:root "tests/data/t1/tree/no-root") :expected-error (PackError "P005"))))
+
+(fn-contract f-unpack-tree
+  ()
+  (:signature "unpack-tree(text: str, out-dir: str) -> list[str]"
+   :side-effects (writes-files)
+   :entry "tests.adapters.pack:roundtrip"
+   :description "with :root the adapter packs it, unpacks into an empty temp dir and returns (:repack-equal BOOL :same-bytes BOOL); with :text it unpacks :text into an empty temp dir")
+  ((fixture "round trip exact" :input (:root "tests/data/t1/pack/ok") :expected-output (:repack-equal true :same-bytes true))
+   (fixture "any layout round trips exactly" :input (:root "tests/data/t1/pack/loose") :expected-output (:repack-equal true :same-bytes true))
+   (fixture "run records carried" :input (:root "tests/data/t1/pack/records" :records true) :expected-output (:records (".taskdagger/freezes.tdg") :same-bytes true) :notes "tests/data/t1/pack/records: ok plus .taskdagger/freezes.tdg holding one freeze line; with :records the adapter returns the record paths of the pack and whether the unpacked records equal the originals byte for byte")
+   (fixture "not a pack" :input (:text "(why w1 :term t :text \"x\")") :expected-error (PackError "P002"))
+   (fixture "escaping path" :input (:text "(taskdagger-pack :version 2 :root s (file \"../x.tdg\" \"\"))") :expected-error (PackError "P003"))))
+
+(fn-contract f-pack-check
+  ()
+  (:signature "pack-check(root: str) -> list[Diagnostic]"
+   :side-effects (reads-files)
+   :entry "taskdagger.pack:pack-check")
+  ((fixture "any layout is carried" :input (:root "tests/data/t1/pack/loose") :expected-output ())
+   (fixture "control character" :input (:root "tests/data/t1/pack/crlf") :expected-output ((Diagnostic :code "P010" :severity warning :subject "suite.tdg")))
+   (fixture "root directory missing" :input (:root "tests/data/t1/absent") :expected-error FileNotFoundError)))
+
+;; ---------------------------------------------------------------- tier integration
+(integration i-t1
+  (wt-model wt-tree)
+  ("F-out-11")
+  (:description "Integration (dogfooding, dc-dogfood): load-suite over taskdagger's own design/ walks from design/suite.tdg and gives a Model with no V or M errors (no orphan files), run-contract passes every fixture of every t0 and t1 contract, and pack then unpack of design/ into a temp dir repacks to the same text. With :tiers the adapter runs run-contract on every leaf under those chunks and returns failing (id label) pairs; without :tiers it returns load-suite diagnostics whose code starts with V or M."
+   :side-effects (reads-files imports-modules)
+   :entry "tests.adapters.t1:integration")
+  ((fixture "own suite loads" :input (:root "design") :expected-output ())
+   (fixture "own t0 and t1 fixtures pass" :input (:root "design" :tiers ("c-t0" "c-t1")) :expected-output ())
+   (fixture "own suite packs and unpacks" :input (:root "design" :pack true) :expected-output () :notes "with :pack the adapter returns () when pack-tree of the unpacked copy equals pack-tree of design/, else the first differing path in a list")
+   (fixture "defects reported" :input (:root "tests/data/t1/dup-id") :expected-output ((Diagnostic :code "M001" :severity error :subject "w1"))))
+  "tests/t1/test_integration.py"
+  ("tests/t1/test_integration.py"))

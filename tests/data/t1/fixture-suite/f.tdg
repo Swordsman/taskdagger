@@ -1,0 +1,4 @@
+(contract f-add :level function
+  :interface (interface :entry "tests.adapters.fixtures:add2")
+  :fixtures ((fixture "one plus two" :input (:a 1 :b 2) :expected-output 3)
+             (fixture "two plus two" :input (:a 2 :b 2) :expected-output 4)))

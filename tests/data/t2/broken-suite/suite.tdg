@@ -1,0 +1,6 @@
+;; Planted defects for i-t2-lint: L101 (t-bad), L206 (w-alone), L405 (f-bad).
+(suite broken :title "broken" :version "1" :status draft)
+(open-question oq-1 :text "kept so L510 stays quiet")
+(why w-alone :term alone :text "nothing serves this why")
+(what t-bad :term bad :for (w-missing) :text "serves a why that does not exist")
+(contract f-bad :level function)

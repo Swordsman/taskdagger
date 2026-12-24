@@ -1,0 +1,23 @@
+(contract f-good :level function
+  :interface (interface :signature "good(x: int) -> int" :entry "pkg.m:good")
+  :fixtures ((fixture "works" :input (:x 1) :expected-output 2)))
+(contract f-nil-only :level function
+  :interface (interface :signature "nil-only() -> None" :entry "pkg.m:nil-only")
+  :fixtures ((fixture "nothing" :input () :expected-output nil)))
+(contract f-no-entry :level function
+  :interface (interface :signature "no-entry(x: int) -> int")
+  :fixtures ((fixture "works" :input (:x 1) :expected-output 2)))
+(contract f-encode :level function
+  :interface (interface :signature "encode(s: str) -> str" :entry "pkg.m:encode")
+  :fixtures ((fixture "enc" :input (:s "a") :expected-output "YQ==")))
+(contract f-decode :level function
+  :interface (interface :signature "decode(s: str) -> str" :entry "pkg.m:decode")
+  :fixtures ((fixture "dec" :input (:s "YQ==") :expected-output "a")))
+(contract f-load :level function
+  :interface (interface :signature "load(p: str) -> str" :entry "pkg.m:load")
+  :fixtures ((fixture "l" :input (:p "a") :expected-output "x")))
+(contract f-save :level function
+  :interface (interface :signature "save(p: str) -> int" :entry "pkg.m:save")
+  :fixtures ((fixture "s" :input (:p "a") :expected-output 1)))
+(contract i-store :level module :hierarchy (contains f-load f-save)
+  :task (task :kind integration :test-path "tests/test_store.py" :artifacts ("tests/test_store.py")))

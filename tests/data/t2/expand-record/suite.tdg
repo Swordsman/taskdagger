@@ -1,0 +1,4 @@
+(suite s :title "t" :version "1" :status draft :contains ("m.tdg")
+  :expansion (expansion :dir "gen")
+  :outputs ((output work-orders :path "wo" :generator wo-gen :check "L601-L603")
+            (output freeze-record :path "rec.txt" :generator wo-gen :check "verify-hashes" :record true)))

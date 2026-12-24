@@ -1,0 +1,33 @@
+
+(macro fn-contract (id fors iface fixtures)
+  :doc "A function contract inside a module: its interface fields and fixtures; FORS, when not empty, is its :for list."
+  :by inferred
+  (quasiquote (contract (unquote id) :level function (unquote-splice (if fors (quasiquote (:for (unquote fors))) (quasiquote ())))
+             :interface (interface (unquote-splice iface)) :fixtures (unquote fixtures))))
+
+(macro tier (id fors description members ordering)
+  :doc "A tier: a module contract that only groups its members and orders their build."
+  :by inferred
+  (quasiquote (contract (unquote id) :level module :for (unquote fors) :interface (interface :description (unquote description))
+             :hierarchy (contains (unquote-splice members)) :ordering (unquote ordering))))
+
+(macro build-module (id fors covers iface members test-path artifacts)
+  :doc "A module built as one unit: its interface, the function contracts it contains and its build task; COVERS, when not empty, is its :covers list."
+  :by inferred
+  (quasiquote (contract (unquote id) :level module :for (unquote fors) (unquote-splice (if covers (quasiquote (:covers (unquote covers))) (quasiquote ())))
+             :interface (interface (unquote-splice iface)) :hierarchy (contains (unquote-splice members))
+             :task (task :kind build :test-path (unquote test-path) :artifacts (unquote artifacts)))))
+
+(macro integration (id fors covers iface fixtures test-path artifacts)
+  :doc "A tier's integration contract: one function contract over real files, built as its own integration task."
+  :by inferred
+  (quasiquote (contract (unquote id) :level function :for (unquote fors) (unquote-splice (if covers (quasiquote (:covers (unquote covers))) (quasiquote ())))
+             :interface (interface (unquote-splice iface)) :fixtures (unquote fixtures)
+             :task (task :kind integration :test-path (unquote test-path) :artifacts (unquote artifacts)))))
+
+(macro doc-unit (id fors covers iface fixtures test-path artifacts)
+  :doc "A skill document's contract: a function contract over the generated doc, built as its own docs task."
+  :by inferred
+  (quasiquote (contract (unquote id) :level function :for (unquote fors) (unquote-splice (if covers (quasiquote (:covers (unquote covers))) (quasiquote ())))
+             :interface (interface (unquote-splice iface)) :fixtures (unquote fixtures)
+             :task (task :kind docs :test-path (unquote test-path) :artifacts (unquote artifacts)))))

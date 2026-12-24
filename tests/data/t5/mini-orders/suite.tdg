@@ -1,0 +1,8 @@
+(suite mini
+  :title "Mini t5 suite with expanded work orders and a manifest"
+  :version "1"
+  :status draft
+  :contains ("spec.tdg" "contracts.tdg")
+  :records (records :dir "records")
+  :outputs ((output contracts :path "expanded" :generator c-expand :check "c-lint-expansion L601-L604" :doc "Expanded contracts.")
+            (output work-orders :path "orders" :generator c-workorder :check "c-lint-expansion L601-L603" :doc "One work order per build unit plus index.md.")))

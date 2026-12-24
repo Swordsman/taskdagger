@@ -1,0 +1,10 @@
+(suite ab :title "c-state sync test suite: abc without contract c and module ch2" :version "1" :status draft)
+(contract p :level project
+  :hierarchy (contains ch1)
+  :ordering (sequence ch1)
+  :references (refs (bind (from a :port out) (to b :port in))))
+(contract ch1 :level module :hierarchy (contains a b) :ordering (sequence a b))
+(contract a :level function :interface (interface :signature (-> (bundle :x Int) (bundle :a Int)))
+  :task (task :kind build :test-path "tests/test_a.py" :artifacts ("src/a.hy") :readiness sequential))
+(contract b :level function :interface (interface :signature (-> (bundle :a Int) (bundle :b Int))) :maturity provisional
+  :task (task :kind build :test-path "tests/test_b.py" :artifacts ("src/b.hy") :readiness sequential))

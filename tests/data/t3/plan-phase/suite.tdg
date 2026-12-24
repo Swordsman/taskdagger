@@ -1,0 +1,21 @@
+(suite s :title "t" :version "1" :status draft)
+(contract c-p :level project
+  :hierarchy (contains c-m1 c-m2)
+  :ordering (sequence c-m1 c-m2))
+(contract c-m1 :level module
+  :hierarchy (contains f-a f-b i-m1)
+  :ordering (sequence (par f-a f-b)))
+(contract c-m2 :level module
+  :hierarchy (contains f-c i-m2))
+(phase p1 :order 1 :text "one")
+(phase p2 :order 2 :text "two")
+(contract f-a :level function :phase p2
+  :task (task :kind build :test-path "tests/test_f_a.py" :artifacts ("src/x.hy") :effort 2))
+(contract f-b :level function
+  :task (task :kind build :test-path "tests/test_f_b.py" :artifacts ("src/f-b.hy") :effort 2))
+(contract i-m1 :level function
+  :task (task :kind integration :test-path "tests/test_i_m1.py" :artifacts ("src/i-m1.hy") :effort 2))
+(contract f-c :level function :phase p1
+  :task (task :kind build :test-path "tests/test_f_c.py" :artifacts ("src/f-c.hy") :effort 2))
+(contract i-m2 :level function
+  :task (task :kind integration :test-path "tests/test_i_m2.py" :artifacts ("src/i-m2.hy") :effort 2))

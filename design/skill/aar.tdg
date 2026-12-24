@@ -1,0 +1,82 @@
+(template t-aar :path "../skill/references/aar.md" :doc "Skill doc skill/references/aar.md, generated (dc-redo-rules)."
+  (md "# After-action reports")
+  (rule r-aar-b1)
+  (section "When"
+    (rule r-aar-b2)
+    (rule r-aar-b3)
+    (rules))
+  (section "Format"
+    (rule r-aar-b4)
+    (rule r-aar-b5)
+    (md "Key fields by type:")
+    (rule r-aar-b6)
+    (rule r-aar-b7)
+    (rule r-aar-b8)
+    (rule r-aar-b9)
+    (rule r-aar-b10)
+    (rules))
+  (section "Worked example"
+    (rule r-aar-b11)
+    (rule r-aar-b12)
+    (md "```lisp\n(aar-session dragonglass-design-wash\n  :session \"dragonglass-poc-design\"\n  :generated-at \"2026-08-04T18:00:00Z\"\n  :harness \"claude-code\"\n  :tasks-attempted ()\n  :tasks-completed ()\n  :tasks-failed ()\n  :contracts-frozen ()\n  :went-well \"The design wash ran 37 passes. It kept 43 items in slot A, binned 21 to slot B and left 33 unresolved in slot C.\"\n  :went-poorly \"Slot C was not drained before the contracts froze.\"\n  :unexpected \"Slot C ended larger than slot B, so a third of the findings needed a human or a stronger reviewer.\"\n  :carry-forward (\"Drain slot C with a fresh reviewer before the contracts freeze.\")\n  :findings (f-undrained-c))\n\n(finding f-undrained-c\n  :text \"Thirty-three slot C items reached the freeze without a fresh reviewer.\"\n  :shape \"Unsettled sweep items carried past a gate unreviewed.\"\n  :severity warning)\n```")
+    (md "What it shows:")
+    (rule r-aar-b13)))
+
+(rule r-aar-b1 :text "Load this at a milestone, after a failure, when work is abandoned, at completion, or at the end of a working session. After-action reports capture what happened before the context that knew it is lost. Failed and abandoned work holds the most valuable lessons and is the least likely to get a retrospective, so write reports as you go, not only at the end."
+  :roles (type1) :phase p5-ship
+  :in t-aar :section "top" :status native
+  :by inferred :source "v3 skill doc wording")
+(rule r-aar-b2 :text "| Type | Write it when |\n|---|---|\n| `session` | A session ends: a wave completes, work pauses, a chunk verifies. |\n| `milestone` | A chunk verifies or a tier integrates. |\n| `failure` | A task fails after retries, a chunk fails verification, a contract breaks, or a convention proves missing. |\n| `abandonment` | Work stops before completion, for any reason. |\n| `completion` | The project completes: every chunk verified and every tier integrated. |"
+  :roles (type1) :phase p5-ship
+  :in t-aar :section "When" :status carried :v2 ("V2-aar-2" "V2-aar-5" "V2-aar-9")
+  :by inferred :source "v3 skill doc wording; folds carried rules r-aar-2 r-aar-5 r-aar-9")
+(rule r-aar-b3 :text "The executor writes them. Anyone may review them. Write them at natural breaks, never mid-dispatch."
+  :roles (type1) :phase p5-ship
+  :in t-aar :section "When" :status native
+  :by inferred :source "v3 skill doc wording")
+(rule r-aar-b4 :text "A report is a `.tdg` file holding one `aar-TYPE` form and the `finding` forms it names in `:findings`. Reports live in the AAR directory, `.taskdagger/aar/HARNESS/` under the suite root, one file per report, named by UTC stamp and id. Only reports there are compiled, and checks never scan that directory."
+  :roles (type1) :phase p5-ship
+  :in t-aar :section "Format" :status carried :v2 ("V2-aar-1")
+  :by inferred :source "v3 skill doc wording; folds carried rules r-aar-1")
+(rule r-aar-b5 :text "1. Scaffold it: `taskdagger aar-scaffold TYPE ID --harness H --file`. With `--file` the draft is written in the AAR directory and its path printed; without it the text is printed. Counts come from run state when it exists. Every other required field holds the placeholder `TODO`.\n2. Replace every placeholder with what actually happened. State exact findings with evidence. Never grade with scores or pass rates; a rating tracks nothing.\n3. Label a root cause as a hypothesis unless it was proven.\n4. Check it: `taskdagger aar-validate FILE`. A `TODO` left anywhere is E006, so an unfilled scaffold never validates. Fix every diagnostic."
+  :roles (type1) :phase p5-ship
+  :in t-aar :section "Format" :status kept :v2 ("V2-aar-8") :decision dc-reneg-confidence
+  :by inferred :source "v3 skill doc wording; folds carried rules r-aar-8")
+(rule r-aar-b6 :text "- `aar-failure`: `:failure-type` (task-failure, chunk-verification-failure, contract-drift or semantic-misalignment), `:subject`, `:what-happened`, `:root-cause`, `:recovery`, and `:convention` when a convention was missing or violated.\n- `aar-abandonment`: `:reason` and `:state-left`, which says what is done, what is half done and what must not be trusted.\n- `aar-completion`: counts of tasks and contracts, and `:coverage`, which separates pools whose tests merely pass from pools verified in composition."
+  :roles (type1) :phase p5-ship
+  :in t-aar :section "Format" :status carried :v2 ("V2-aar-4" "V2-aar-6")
+  :by inferred :source "v3 skill doc wording; folds carried rules r-aar-4 r-aar-6")
+(rule r-aar-b7 :text "A finding is a lesson. It states the defect, and its `:shape` states the general class of defect without this project's specifics. A finding with a `:detector`, a Python regular expression matched per line of suite text, compiles into a check:"
+  :roles (type1) :phase p5-ship
+  :in t-aar :section "Format" :status native
+  :by inferred :source "v3 skill doc wording")
+(rule r-aar-b8 :text "- `taskdagger aar-compile` lists the checks compiled from every report.\n- `taskdagger wash-prewash` runs them over the suite before the next wash."
+  :roles (type1) :phase p5-ship
+  :in t-aar :section "Format" :status native
+  :by inferred :source "v3 skill doc wording")
+(rule r-aar-b9 :text "Findings become checks; they are never pasted into a wash prompt. Past findings in a prompt prime the wash to repeat them instead of finding new ones."
+  :roles (type1) :phase p5-ship
+  :in t-aar :section "Format" :status native
+  :by inferred :source "v3 skill doc wording")
+(rule r-aar-b10 :text "When the defect was in taskdagger itself rather than the project, also file a GitHub issue on its repository with the command, the input and the output."
+  :roles (type1) :phase p5-ship
+  :in t-aar :section "Format" :status native
+  :by inferred :source "v3 skill doc wording")
+(rule r-aar-b11 :text "Dragonglass was a proof-of-concept project designed under the previous version of taskdagger. Its design-gate wash is the first recorded measurement of a wash. The numbers: 37 passes; 43 items kept in slot A, 21 binned to slot B, 33 left unresolved in slot C."
+  :roles (type1) :phase p5-ship
+  :in t-aar :section "Worked example" :status native
+  :by inferred :source "v3 skill doc wording")
+(rule r-aar-b12 :text "The report was started with `taskdagger aar-scaffold session dragonglass-design-wash --harness claude-code`, filled in, and checked with `taskdagger aar-validate`, which reports no diagnostics:"
+  :roles (type1) :phase p5-ship
+  :in t-aar :section "Worked example" :status native
+  :by inferred :source "v3 skill doc wording")
+(rule r-aar-b13 :text "- Slot C held a third of the items. A large slot C is a queue of known unknowns for a fresh reviewer, a stronger model or type 0. Drain it before the next freeze.\n- The finding has no detector, because no regular expression over suite text catches an undrained slot C. It stays a lesson for the executor. A finding whose defect does show in text, such as a banned term or a missing field, gets a detector and becomes a check."
+  :roles (type1) :phase p5-ship
+  :in t-aar :section "Worked example" :status native
+  :by inferred :source "v3 skill doc wording")
+(rule r-aar-3 :text "Write milestone reports when a chunk verifies, a queue completes, and at 25, 50 and 75 percent of tasks done." :roles (type1) :phase p5-ship :in t-aar :section "When" :status restored :v2 ("V2-aar-3") :by inferred :source "v2 skill references/aar.md")
+(rule r-aar-7 :text "Record, in the completion report's semantic-alignment counts, every convention that should have been declared, and feed it back into future design phases: a missed convention is the stealth anti-symmetry failure the next design phase can prevent." :roles (type1) :phase p5-ship :in t-aar :section "Format" :status restored :v2 ("V2-aar-7") :by inferred :source "v2 skill references/aar.md")
+(rule r-aar-10 :text "Wash records, under `wash/` in the records dir, hold each cycle's phase, subject, slot, passes with their tokens and yields, and its numbered items. The A, B and C sort happens after the generation (`references/wash.md`), so write each slot's items and the reasons into the report." :roles (type1) :phase p5-ship :in t-aar :section "Format" :status told :v2 ("V2-aar-10") :enforced-by (c-wash) :by inferred :source "v2 skill references/aar.md")
+(rule r-aar-11 :text "Mine wash records for pass counts, slot balance, restatement and slot C carry-over; turn recurring categories into checks." :roles (type1) :phase p5-ship :in t-aar :section "Format" :status restored :v2 ("V2-aar-11") :by inferred :source "v2 skill references/aar.md")
+(rule t0-failure-understood :text "On any failure, pause the rest, prove the cause, fix it, test the fix, name the reasoning error behind it and persist a guardrail to disk." :roles (type1 type2) :in t-aar :section "Format" :status type0 :by type0 :source "session Hook hardlock investigation, 2026-09-0x" :quote "ALL failures and errors must be FULLY understood")
+(rule t0-vaccine-class :text "A guardrail covers the whole class of failure, not the one instance." :roles (type1 type2) :in t-aar :section "Format" :status type0 :by type0 :source "session Hook hardlock investigation, 2026-09-0x" :quote "you tested the patient, not the population")

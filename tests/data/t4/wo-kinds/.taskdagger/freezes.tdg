@@ -1,0 +1,4 @@
+(freeze k-doc :at "2026-12-24T00:00:00Z" :by "tools/migrate_maturity.py" :content "5979f02be52f868e4e79f15b1d93c5ed7fd2edb6e7c6900591fce686f67bc7e0" :hash "0bd023fe12feac9269a4124c7005b5b5a025e8570817ab2f86179b41e3a371a2" :recipe 2)
+(freeze k-m :at "2026-12-24T00:00:00Z" :by "tools/migrate_maturity.py" :content "92e25c65062000b9c9f97ecb60f43838c35ba1cf24781bb584df70d61474865f" :hash "aedcf8b5673ca97f756168e5895d28368bd6887f3734a8d89a0f528924e4ddd3" :recipe 2)
+(freeze k-mig :at "2026-12-24T00:00:00Z" :by "tools/migrate_maturity.py" :content "9ae26a21e315bbab4b212035086b1b922f182fd106d437bb7f6a7087541409c2" :hash "3e29b15dcc43ad1ab6f95f6382a274ffaa801672dc52fd27fde86c54b06a1c99" :recipe 2)
+(freeze k-p :at "2026-12-24T00:00:00Z" :by "tools/migrate_maturity.py" :content "e5239efb5e8241ae0cb2e39fc0e4110375c50683c7af074a1ede2ff0c31a599f" :hash "aedcf8b5673ca97f756168e5895d28368bd6887f3734a8d89a0f528924e4ddd3" :recipe 2)

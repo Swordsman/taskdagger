@@ -1,0 +1,413 @@
+;; taskdagger vocabulary, core forms: the base language (dc-redo-core). Every form here has a base macro of the
+;; same name (c-base); a suite adds project forms only as (macro ...) definitions in its tree, reached from the
+;; root, which expand to these forms. Each (form HEAD ...) says what a HEAD form may hold.
+;;
+;; Spec grammar (meta level):
+;;   (form HEAD :doc STR :layer LAYER :args (TYPE*) :rest TYPE :fields (FIELD*))
+;;   (field NAME :type TYPE [:required true] [:doc STR])
+;;   TYPE := sym | str | int | bool | kw | any | id      ; id = sym or str naming a form
+;;         | (enum SYM+) | (list TYPE) | (ref HEAD+) | (form HEAD+) | (or TYPE+) | gloss | sexpr
+;;   :args are positional, in order; :rest types any further positional items.
+;;   Every keyword field takes exactly one value (decision dc-one-value).
+;;   A form whose first arg has type id is addressable; its id is unique per suite (all heads share one namespace,
+;;   except term, whose id is the term symbol and lives in the term namespace).
+
+(vocab core :version "3.0.0")
+
+;; ---------- suite header and intent ----------
+
+(form suite :layer meta :doc "The root form of a suite. Exactly one, alone in ROOT/suite.tdg (dc-redo-tree). Every authored node is reached from it: its own file, then each :contains file in order, then contracts through :hierarchy. A .tdg under the root that the root does not reach (outside the records dir and archive/) is an error (M010)."
+  :args (id)
+  :fields ((field title :type str :required true)
+           (field version :type str :required true)
+           (field status :type (enum draft frozen superseded) :required true)
+           (field reader :type (enum hy canonical) :doc "Which reader reads source (dc-redo-final): hy (default) reads ordinary Hy; canonical keeps every source file in the canonical grammar, read by the in-house reader and dual-checked with Hy.")
+           (field spec-commit :type str :doc "Commit the build plan is bound to.")
+           (field contains :type (list str) :doc "Member .tdg files, suite-root relative, in load order. Absent means the root file is the whole suite.")
+           (field records :type (form records) :doc "Where the run records live; absent means (records :dir \".taskdagger\").")
+           (field views :type (list (form view)) :doc "Files rendered from the tree; never hand-edited, checked byte for byte.")
+           (field expansion :type (form expansion) :doc "Where expansion output goes; absent means (expansion :dir \"expanded\").")
+           (field outputs :type (list (form output)) :doc "The one table of generated outputs (dc-redo-r5): which generator owns each, which drift check covers it, and any interim tool with the unit that retires it. Rendered into the plan summary.")))
+
+(form output :layer meta :doc "One row of the root's :outputs table. Every generated file is an expansion output (c-expand); a record such as the freeze record is listed too, with the command that writes it."
+  :args (sym)
+  :fields ((field path :type str :required true :doc "Suite-root relative path or directory; :views means every path the root's :views declares.")
+           (field generator :type (ref contract) :required true :doc "The contract whose code writes it. The tool's own generators (c-expand, c-derive, c-workorder, c-stubs, c-commands-contract) resolve in every suite, since they live in the tool, not in a user's tree (c-lint-refs).")
+           (field check :type str :required true :doc "The drift check that fails on a hand edit or a stale file.")
+           (field interim :type str :doc "The stand-in tool that writes or checks it until :until is built.")
+           (field until :type (ref contract) :doc "Required with :interim: the build unit that retires the interim tool.")
+           (field record :type bool :doc "True for a record written by a command (the freeze record), not expansion output: c-lint-expansion neither compares nor scans it and expand never writes or removes it; its :check covers it.")
+           (field doc :type str)))
+
+(form expansion :layer meta :doc "The expansion dir: contracts, stubs, work-order sections and docs compiled from the tree by macro expansion (c-expand). Never authored; c-lint-expansion fails on any byte that differs from re-expansion."
+  :fields ((field dir :type str :required true :doc "Suite-root relative directory.")))
+
+(form macro :layer meta :doc "A project macro: a project-specific form defined in the tree. Expands to base forms; base turns it into Hy defmacro (c-base). BODY is ordinary Hy: quasiquote, unquote, brackets and the base helpers form-of, sym and kw are all allowed (dc-redo-final); the canonical grammar binds only expanded output."
+  :args (sym (list sym))
+  :rest sexpr
+  :fields ((field doc :type str :required true)
+           (field by :type (enum type0 inferred))
+           (field source :type str)
+           (field quote :type str)))
+
+(form check :layer meta :doc "A runnable predicate over the model and the node ID names (c-base run-check). Reads only."
+  :args (sym)
+  :rest sexpr
+  :fields ((field of :type id :required true)))
+
+(form template :layer meta :doc "A generated human-facing document: its expansion is the document text, built from gloss nodes, tree fields and literal lines in controlled English. The only source of readable prose besides glosses. Body blocks (dc-redo-rules, dc-redo-final): (md STR) a literal Markdown block, in a template that holds rules only for headings, labels, code and front matter (L536); (rule ID) the :text of rule ID, verbatim, as one block; (use-rule ID) the :text of rule ID of any template, verbatim, as one block, so one rule's wording serves two documents without a copy (it is not a placement: the rule still renders in its own template) (dc-fix6-b); (section STR BLOCK ...) a '## STR' heading and its blocks; (rules) one '- TEXT' line per rule whose :in is this template and whose :section is the enclosing section's heading, :status restored, told or type0, not placed by a (rule ID) block, in tree order. Blocks are joined by one empty line; the text ends with one newline."
+  :args (id)
+  :rest sexpr
+  :fields ((field path :type str :required true :doc "Output path, suite-root relative; may climb to the package root (../skill/...).")
+           (field doc :type str)
+           (field by :type (enum type0 inferred))
+           (field source :type str)
+           (field quote :type str)))
+
+(form rule :layer how :doc "A behavioural instruction to agents (dc-redo-rules). Its :text is the one source of its wording (dc-redo-final): it renders where a (rule ID) block of its template places it, or as a bullet under (rules)."
+  :args (id)
+  :fields ((field text :type str :required true :doc "The instruction, one or two plain sentences.")
+           (field gloss :type gloss)
+           (field roles :type (list (enum type0 type1 type2)) :required true :doc "Who the rule applies to.")
+           (field phase :type (ref phase))
+           (field in :type (ref template) :required true :doc "The skill doc template it belongs to.")
+           (field section :type str :required true :doc "Heading of the template section it renders in; top for a rule placed before the first section.")
+           (field status :type (enum carried kept restored told type0 native) :required true :doc "carried: v2 rule v3 states unchanged; kept: v2 rule a type 0 ruling changed, v3 wording stands; restored: v2 meaning brought back; told: was enforced in code only, now told to agents; type0: stated by type 0 in sessions; native: v3 wording with no v2 source.")
+           (field v2 :type (list str) :doc "v2 rule ids (V2-FILE-N) this rule carries, from the trace.")
+           (field decision :type (or id (list id)) :doc "With kept: the decision or decisions that changed the v2 rule.")
+           (field enforced-by :type (list (ref contract)) :doc "Contracts whose code enforces the rule.")
+           (field by :type (enum type0 inferred) :required true)
+           (field source :type str)
+           (field quote :type str)))
+
+(form rule-not :layer how :doc "A v2 behavioural rule dropped by a recorded decision; covers its v2 id so it is never lost silently (dc-redo-rules)."
+  :args (id)
+  :fields ((field text :type str :required true :doc "The v2 rule as it stood.")
+           (field v2 :type (list str) :required true)
+           (field decision :type str :required true :doc "Decision id or feature row that drops it.")
+           (field reason :type str :required true)
+           (field revisit-when :type (or str (enum never)) :required true)
+           (field by :type (enum type0 inferred) :required true)
+           (field source :type str)
+           (field quote :type str)))
+
+(form trace :layer meta :doc "The list of prior rule ids that rule and rule-not nodes must cover (c-lint-rules)."
+  :args (id)
+  :fields ((field source :type str :required true :doc "The review file the ids come from.")
+           (field ids :type (list str) :required true)
+           (field doc :type str)))
+
+(form records :layer meta :doc "Run records: id-keyed s-expression files written by the tool, never authored. Fixed layout under :dir (c-store): manifest.tdg, manifests/, state.tdg, checkpoints.tdg, freezes.tdg, aar/, wash/, contract-archive/, stubs/, work-orders/, fixture-reports/."
+  :fields ((field dir :type str :required true :doc "Suite-root relative directory.")))
+
+(form view :layer meta :doc "One derived file and the renderer that makes it (c-derive)."
+  :args (str)
+  :fields ((field render :type (enum features errata plan-summary gate-sweep docs template) :required true)
+           (field template :type (ref template) :doc "With :render template: the template node that generates this view.")
+           (field doc :type str)))
+
+(form freeze :layer meta :doc "Freeze record in RECORDS/freezes.tdg: the one record of a contract's freeze and the one home of its maturity (merges the old freeze ledger and contract-hash file). One per contract id, latest freeze wins; break keeps it as history."
+  :args ((ref contract))
+  :fields ((field recipe :type int :required true)
+           (field hash :type str :required true :doc "Full hex SHA-256 of the hash-bearing subset: the v2 replay key.")
+           (field content :type str :doc "Full hex SHA-256 of the whole expanded contract without :maturity (c-expand content-digest, dc-fix6-A S2): any change after the freeze shows.")
+           (field broken :type str :doc "Set by break-contract: the renegotiation reason; the contract is stamped broken until it freezes again (dc-fix6-A S1).")
+           (field at :type str :required true)
+           (field by :type str :required true)))
+
+(form intent-brief :layer why :doc "Lightweight pre-build statement of intent; seeds a full suite."
+  :args (id)
+  :fields ((field thesis :type str :required true)
+           (field problem :type str :required true)
+           (field solution-shape :type str :required true)
+           (field success-criteria :type (list str) :required true)
+           (field non-goals :type (list str))
+           (field open-questions :type (list str))
+           (field by :type (enum type0 inferred) :doc "Who said it: type0 = the user's own words; inferred = an agent's choice or reading.")
+           (field source :type str :doc "Where type 0 said it: chat or session, turn or date. Required with :by type0.")
+           (field quote :type str :doc "Short verbatim quote of type 0's words. Required with :by type0.")))
+
+;; ---------- the three layers and their negative space ----------
+
+(form why :layer why :doc "A reason. Authored, never generated; preserved first."
+  :args (id)
+  :fields ((field term :type sym :required true)
+           (field text :type str :required true)
+           (field aspirational :type bool :doc "Exempt from the unmet-intent check.")
+           (field phase :type (ref phase))
+           (field qual :type (list (form when where who)))
+           (field by :type (enum type0 inferred) :doc "Who said it: type0 = the user's own words; inferred = an agent's choice or reading.")
+           (field source :type str :doc "Where type 0 said it: chat or session, turn or date. Required with :by type0.")
+           (field quote :type str :doc "Short verbatim quote of type 0's words. Required with :by type0.")))
+
+(form what :layer what :doc "Something to build. Serves one or more whys."
+  :args (id)
+  :fields ((field term :type sym :required true)
+           (field for :type (list (ref why)) :required true)
+           (field text :type str :required true)
+           (field gloss :type gloss)
+           (field phase :type (ref phase))
+           (field qual :type (list (form when where who)))
+           (field by :type (enum type0 inferred) :doc "Who said it: type0 = the user's own words; inferred = an agent's choice or reading.")
+           (field source :type str :doc "Where type 0 said it: chat or session, turn or date. Required with :by type0.")
+           (field quote :type str :doc "Short verbatim quote of type 0's words. Required with :by type0.")))
+
+(form how :layer how :doc "An approach that implements one or more whats. Contracts are the other how nodes."
+  :args (id)
+  :fields ((field term :type sym :required true)
+           (field for :type (list (ref what)) :required true)
+           (field text :type str :required true)
+           (field gloss :type gloss)
+           (field phase :type (ref phase))
+           (field qual :type (list (form when where who)))
+           (field by :type (enum type0 inferred) :doc "Who said it: type0 = the user's own words; inferred = an agent's choice or reading.")
+           (field source :type str :doc "Where type 0 said it: chat or session, turn or date. Required with :by type0.")
+           (field quote :type str :doc "Short verbatim quote of type 0's words. Required with :by type0.")))
+
+(form why-not :layer why :doc "A non-goal or a rejected reason."
+  :args (id)
+  :fields ((field term :type sym :required true)
+           (field reason :type str :required true)
+           (field revisit-when :type (or str (enum never)) :required true)
+           (field of :type (ref why))
+           (field reopened :type str :doc "Set when the not is deliberately reopened; says why.")
+           (field by :type (enum type0 inferred) :doc "Who said it: type0 = the user's own words; inferred = an agent's choice or reading.")
+           (field source :type str :doc "Where type 0 said it: chat or session, turn or date. Required with :by type0.")
+           (field quote :type str :doc "Short verbatim quote of type 0's words. Required with :by type0.")))
+
+(form what-not :layer what :doc "An exclusion or rejected design."
+  :args (id)
+  :fields ((field term :type sym :required true)
+           (field reason :type str :required true)
+           (field revisit-when :type (or str (enum never)) :required true)
+           (field of :type (ref why what))
+           (field reopened :type str)
+           (field by :type (enum type0 inferred) :doc "Who said it: type0 = the user's own words; inferred = an agent's choice or reading.")
+           (field source :type str :doc "Where type 0 said it: chat or session, turn or date. Required with :by type0.")
+           (field quote :type str :doc "Short verbatim quote of type 0's words. Required with :by type0.")))
+
+(form how-not :layer how :doc "A rejected approach or a known failure mode. Injected into work orders."
+  :args (id)
+  :fields ((field term :type sym :required true)
+           (field reason :type str :required true)
+           (field revisit-when :type (or str (enum never)) :required true)
+           (field of :type (ref what how contract))
+           (field reopened :type str)
+           (field by :type (enum type0 inferred) :doc "Who said it: type0 = the user's own words; inferred = an agent's choice or reading.")
+           (field source :type str :doc "Where type 0 said it: chat or session, turn or date. Required with :by type0.")
+           (field quote :type str :doc "Short verbatim quote of type 0's words. Required with :by type0.")))
+
+(form when :layer meta :doc "Temporal qualifier." :args ((enum always never before after until while)) :rest id)
+(form where :layer meta :doc "Scope qualifier." :args ((enum within at)) :rest sym)
+(form who :layer meta :doc "Role or owner qualifier." :args (sym))
+
+;; ---------- vocabulary, claims, decisions ----------
+
+(form term :layer meta :doc "Declares a term once, with its category."
+  :args (sym)
+  :fields ((field cat :type (enum notation component mechanism invariant form protocol record strategy thesis
+                                  constraint metric role model) :required true)
+           (field text :type str :required true)
+           (field tags :type (list (enum root frozen evolvable safety primitive derived external internal durable
+                                         volatile optional aspirational)))))
+
+(form claim :layer what :doc "An external factual statement. Must cite."
+  :args (id)
+  :fields ((field text :type str :required true)
+           (field cites :type (list (form cite)) :required true)
+           (field for :type (list id))))
+
+(form cite :layer meta :doc "Where a claim's verbatim quote can be found: a url or a local file, never both."
+  :fields ((field url :type str)
+           (field file :type str :doc "Path relative to the suite root.")
+           (field quote :type str :required true)))
+
+(form decision :layer which :doc "A choice: the option taken and the options it beat, each with its reason."
+  :args (id)
+  :fields ((field chose :type sym :required true)
+           (field over :type (list (form option)) :required true)
+           (field why :type str :required true)
+           (field for :type (list id))
+           (field errata :type (list (or str (list str))) :doc "Build errata this decision records: a str is one entry, a list of strs the sub-items of the entry before it. The errata view is rendered from these (c-derive).")
+           (field by :type (enum type0 inferred) :doc "Who said it: type0 = the user's own words; inferred = an agent's choice or reading.")
+           (field source :type str :doc "Where type 0 said it: chat or session, turn or date. Required with :by type0.")
+           (field quote :type str :doc "Short verbatim quote of type 0's words. Required with :by type0.")
+           (field rests-on :type (list id) :doc "With :by inferred: the type 0 nodes this decision implements (L525). A batch decision reading several rulings is inferred and points at them.")))
+
+(form option :layer meta :args (sym) :fields ((field reason :type str :required true)))
+
+(form open-question :layer meta :args (id)
+  :fields ((field text :type str :required true)
+           (field owner :type str)
+           (field blocks :type (list id))
+           (field stance :type (enum maybe maybe-not) :doc "A considered item not yet decided (type 0, 2026-10-17).")
+           (field decide-when :type str :doc "Required with :stance: what will decide it (L523).")
+           (field by :type (enum type0 inferred) :doc "Who said it: type0 = the user's own words; inferred = an agent's choice or reading.")
+           (field source :type str :doc "Where type 0 said it: chat or session, turn or date. Required with :by type0.")
+           (field quote :type str :doc "Short verbatim quote of type 0's words. Required with :by type0.")))
+
+(form convention :layer how :doc "A declared semantic convention (units, encodings, bases...)."
+  :args (id)
+  :fields ((field kind :type (enum units signs coordinates index-base timezone encoding null-empty ordering
+                                   term-of-art other) :required true)
+           (field rule :type str :required true)
+           (field applies-to :type (list (ref contract)) :required true)
+           (field why :type str :doc "Why the convention exists, traced to type 0 or to a real need of this project; a convention without it is L521 (dc-redo-final).")
+           (field by :type (enum type0 inferred) :doc "Who said it: type0 = the user's own words; inferred = an agent's choice or reading.")
+           (field source :type str :doc "Where type 0 said it: chat or session, turn or date. Required with :by type0.")
+           (field quote :type str :doc "Short verbatim quote of type 0's words. Required with :by type0.")))
+
+(form phase :layer meta :args (id)
+  :fields ((field order :type int :required true)
+           (field text :type str :required true)))
+
+(form prior-art :layer what :args (id)
+  :fields ((field name :type str :required true)
+           (field url :type str)
+           (field use :type str :required true :doc "What we take from it, or why not.")
+           (field by :type (enum type0 inferred) :doc "Who said it: type0 = the user's own words; inferred = an agent's choice or reading.")
+           (field source :type str :doc "Where type 0 said it: chat or session, turn or date. Required with :by type0.")
+           (field quote :type str :doc "Short verbatim quote of type 0's words. Required with :by type0.")))
+
+;; ---------- independent validation documents (non-normative, linked for coverage) ----------
+
+(form scenario :layer meta :args (id)
+  :fields ((field kind :type (enum common failure novel performance self-modification unanticipated) :required true)
+           (field text :type str :required true)
+           (field exercises :type (list id) :required true)))
+
+(form walk :layer meta :doc "One step of the walkthrough." :args (id)
+  :fields ((field step :type int :required true)
+           (field text :type str :required true)
+           (field validates :type (list id) :required true)))
+
+;; ---------- contracts (design/13, with dc-one-value) ----------
+
+(form contract :layer how :doc "Agreed behaviour at any level. Contracts with a task are build units."
+  :args (id)
+  :fields ((field level :type (enum function method class module project) :required true)
+           (field type :type (enum interface schema behavioral))
+           (field maturity :type (enum observed provisional frozen broken) :doc "Stamped by expansion from the freeze record (c-expand, dc-fix6-A); source states none, or observed for an extracted skeleton.")
+           (field for :type (list (ref what how)))
+           (field phase :type (ref phase))
+           (field interface :type (form interface))
+           (field hierarchy :type (form contains))
+           (field ordering :type (form sequence))
+           (field references :type (form refs))
+           (field provenance :type (form provenance))
+           (field fixtures :type (list (form fixture fixture-file)))
+           (field libraries :type (list (form library)))
+           (field verification :type (enum type-check schema-validation test-assertion human-review))
+           (field review :type (form review))
+           (field meta :type (form meta))
+           (field task :type (form task))
+           (field stub :type (form stub))
+           (field covers :type (list str) :doc "FEATURES.md ids this contract implements; lint checks every in-scope feature is covered.")))
+
+(form interface :layer meta
+  :fields ((field signature :type sexpr)
+           (field invariants :type (list str))
+           (field side-effects :type (list sym) :doc "(none) when there are none.")
+           (field row-var :type sym)
+           (field description :type str)
+           (field entry :type str :doc "Callable 'package.module:function' that the fixture runner calls with the fixture's :input plist as keyword arguments.")
+           (field checks :type (list (form check)) :doc "Runnable predicates that hold for this contract (c-base run-check).")))
+
+(form contains :layer meta :rest (or id (form contract)))
+(form sequence :layer meta :rest (or id (form par seq gate)))
+(form par :layer meta :rest (or id (form par seq gate)))
+(form seq :layer meta :rest (or id (form par seq gate)))
+(form gate :layer meta :args (sexpr) :rest (or id (form par seq gate))
+  :doc "COND := (maturity ID STATE) | (manifest KEY+) | (all COND*) | (any COND*); evaluated at plan time.")
+(form refs :layer meta :rest (form bind merge-into))
+(form bind :layer meta :args ((form from) (form to)))
+(form from :layer meta :args ((ref contract)) :fields ((field port :type sym :required true)))
+(form to :layer meta :args ((ref contract)) :fields ((field port :type sym :required true)))
+(form merge-into :layer meta :args ((form to)) :rest (form from)
+  :fields ((field strategy :type (enum union concat pick-latest) :required true)))
+
+(form provenance :layer meta
+  :fields ((field source-file :type str :required true)
+           (field commit :type str :required true)
+           (field extractor :type str :required true)
+           (field extracted-at :type str :required true)
+           (field ratified-by :type str)
+           (field ratified-at :type str)
+           (field ratification :type str :doc "Rationale when promoted by human review.")))
+
+(form fixture :layer meta :args (str)
+  :fields ((field input :type sexpr :required true)
+           (field expected-output :type sexpr)
+           (field expected-error :type sexpr)
+           (field notes :type str)
+           (field auto-generated :type bool)))
+
+(form fixture-file :layer meta :args (str))
+
+(form library :layer meta :args (str)
+  :fields ((field version :type str :required true)
+           (field verified-at :type str :required true)))
+
+(form review :layer meta
+  :fields ((field by :type str :required true)
+           (field at :type str :required true)
+           (field notes :type str)))
+
+(form meta :layer meta
+  :fields ((field name :type str)
+           (field parties :type (form parties))
+           (field scope :type (enum internal boundary derived))
+           (field blocking :type bool)
+           (field hash :type str)
+           (field hash-recipe-version :type int)
+           (field legacy :type str :doc "Canonical JSON of legacy keys the bridge did not map, plus $absent.")))
+
+(form parties :layer meta
+  :fields ((field provider :type id :required true)
+           (field consumers :type (list id) :required true)))
+
+(form task :layer meta :doc "Makes a contract a build unit."
+  :fields ((field kind :type (enum build integration scaffold verification docs) :required true)
+           (field test-path :type str :required true)
+           (field artifacts :type (list str) :required true)
+           (field effort :type int :doc "1..5.")
+           (field readiness :type (enum parallel sequential hybrid))
+           (field shared-resources :type (list str))
+           (field human-gate :type bool)
+           (field drone :type bool)
+           (field wash :type bool)
+           (field pool :type sym :doc "Verification pool, e.g. ui; a ui pool needs screenshot evidence.")
+           (field writes-design :type bool :doc "The unit may write under the design folder (only m-contracts-to-source in taskdagger's own plan); its work order says so and drops the do-not-edit-design acceptance line.")))
+
+(form stub :layer meta
+  :fields ((field path :type str :required true)
+           (field language :type str :required true)))
+
+;; ---------- gloss grammar: (VERB OBJECT [:QUALIFIER SYMBOL]*) ----------
+;; Every gloss verb owns one prose generator in the gloss module. Objects and qualifier values are symbols.
+(gloss-verbs defines enforces provides constrains enables gates dispatches serializes journals evolves
+             contains maps compresses isolates surfaces mediates bounds tracks imports exports
+             checks derives renders parses hashes stores schedules generates verifies records)
+(gloss-qualifiers via for when unless from to within at)
+
+;; ---------- feature inventory (traceability; FEATURES.md is rendered from these, dc-redo-tree) ----------
+(form feature :layer meta :doc "One inventory row. lint-coverage checks every in-scope feature is in some contract's :covers."
+  :args (str)
+  :fields ((field text :type str :required true)
+           (field status :type (enum in out maybe maybe-not) :required true :doc "maybe and maybe-not: considered for or against, undecided; nothing frozen may cover it (L522).")
+           (field decide-when :type str :doc "Required with maybe or maybe-not: what will decide it (L523).")
+           (field bucket :type sym :doc "Inventory section; FEATURES.md groups rows by it in first-seen order.")
+           (field change :type (enum keep fix-bug new changed-by-decision out) :doc "Relation to v2.")
+           (field reason :type str :doc "Required when status is out.")
+           (field note :type str :doc "Conflict resolution or default.")
+           (field sources :type (list str))
+           (field by :type (enum type0 inferred) :required true)
+           (field source :type str)
+           (field quote :type str)))
+
+(form inventory-decision :layer meta :doc "One numbered entry of the inventory's 'Decisions on conflicts and vague items' (dc-features-decisions)."
+  :args (int)
+  :fields ((field text :type str :required true)
+           (field by :type (enum type0 inferred) :required true)
+           (field source :type str)
+           (field quote :type str)))

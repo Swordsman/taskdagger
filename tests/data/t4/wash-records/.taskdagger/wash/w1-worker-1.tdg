@@ -1,0 +1,1 @@
+(WashRecord :id "w1-worker-1" :washer "w1" :phase "worker" :about "a" :kind "session-sweep" :slot (Slot :kind "preset" :target "v2-wash" :stop nil :options (Dict)) :tokens 1200 :passes ((Pass :n 1 :tokens 1200 :new-items 1)) :items ((Item :n 1 :tag "A" :text "`x` w1 0")) :closed true :escalate false)

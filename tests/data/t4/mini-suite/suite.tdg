@@ -1,0 +1,3 @@
+(suite mini :title "Mini" :version "1" :status draft)
+
+(term widget :cat component :text "A thing the mini suite builds.")

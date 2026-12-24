@@ -1,0 +1,122 @@
+(template t-tools :path "../skill/references/tools.md" :doc "Skill doc skill/references/tools.md, generated (dc-redo-rules)."
+  (md "# Tools")
+  (rule r-tools-b1)
+  (rule r-tools-b2)
+  (section "Commands"
+    (rule r-tools-b3)
+    (md "### Query (read-only)")
+    (rule r-tools-b4)
+    (md "### Execution state")
+    (rule r-tools-b5)
+    (md "### Contracts")
+    (rule r-tools-b6)
+    (md "### Whole suite")
+    (rule r-tools-b7)
+    (rule r-tools-b8))
+  (section "Global options"
+    (rule r-tools-b9)
+    (rule r-tools-b10)
+    (rule r-tools-b11))
+  (section "Packaging"
+    (rules))
+  (section "Multiedit"
+    (rule r-tools-b12)
+    (rule r-tools-b13)
+    (rule r-tools-b14)
+    (rule r-tools-b15)
+    (md "```sh\nmultiedit read src/a.py src/b.py\nmultiedit edit --dry-run src/a.py src/b.py <<'EOF'\n(edits (edit :idx 1 :block 2 :start \"def old(\" :text \"def new(\"))\nEOF\n```")
+    (md "Rules:")
+    (rule r-tools-b16)
+    (rule r-tools-b17)
+    (rule r-tools-b18)
+    (rules)))
+
+(rule r-tools-b1 :text "Load this for a command's exact name, arguments or purpose. Run the tools; never read their source."
+  :roles (type1)
+  :in t-tools :section "top" :status native
+  :by inferred :source "v3 skill doc wording")
+(rule r-tools-b2 :text "The command is `taskdagger`; `python -m taskdagger` is the same."
+  :roles (type1)
+  :in t-tools :section "top" :status native
+  :by inferred :source "v3 skill doc wording")
+(rule r-tools-b3 :text "Every command and alias."
+  :roles (type1)
+  :in t-tools :section "Commands" :status native
+  :by inferred :source "v3 skill doc wording")
+(rule r-tools-b4 :text "| Command | Arguments | Purpose |\n|---|---|---|\n| `status` |  | Task and chunk status with roll-up. |\n| `queues` |  | The tiers of the plan. |\n| `tasks` | `[--queue QUEUE]` | Every task, or one tier's tasks. |\n| `task` | `ID` | One task: status, dependencies, artifacts. |\n| `ready` | `[--tier TIER]` | Tasks that may start now, in topological order. |\n| `blocked` |  | Tasks that cannot start, and why. |\n| `crit-path` |  | The critical path, computed from the plan. |\n| `critical-path` |  | Alias of crit-path. |\n| `critpath` |  | Alias of crit-path. |\n| `deps` | `ID` | What a task depends on. |\n| `dependents` | `ID` | Everything that depends on a task. |\n| `artifacts` | `ID` | The artifacts a task owns. |\n| `libs` | `[ID]` | Libraries declared by one task or all. |\n| `hints` |  | Dependency hints from Phase 1.5. |\n| `index` |  | A compact index of the plan. |\n| `structure` |  | Dependency levels and communities. |\n| `contracts` |  | Every contract with its maturity. |\n| `contract` | `ID` | One contract. |\n| `contract-status` |  | Maturity roll-up across contracts. |\n| `frozen-boundary` |  | Frozen boundary contracts. |\n| `broken` |  | Broken contracts. |\n| `parallel-ready` |  | Ready tasks under parallel readiness. |\n| `chunks` |  | Every chunk with its status. |\n| `chunk` | `ID` | One chunk. |\n| `chunk-ready` |  | Ready tasks grouped by chunk. |\n| `contract-libs` |  | Declared libraries and their verification status. |\n| `task-contracts` | `ID` | The contracts a task provides and requires. |\n| `task-stubs` | `ID` | The stub paths planned for a task's dependencies. |\n| `dry-run` | `[--mode MODE]` | Simulates dispatch waves; writes nothing. |\n| `stalled` | `[--minutes MINUTES]` | In-progress tasks with no event for N minutes (default 60). |\n| `completion-report` |  | Final status per task; exits 1 unless all completed or skipped. |\n| `view` | `KIND [--out OUT]` | A diagram of the plan: mermaid, dot or ascii. |"
+  :roles (type1)
+  :in t-tools :section "Commands" :status native
+  :by inferred :source "v3 skill doc wording")
+(rule r-tools-b5 :text "| Command | Arguments | Purpose |\n|---|---|---|\n| `plan` |  | Derives the plan from the tree and checks it. |\n| `init` | `[--mode MODE] [--force]` | Creates execution state. |\n| `start` | `ID` | Marks a task in progress. |\n| `report-done` | `ID --evidence EVIDENCE` | Records a worker's done report with its evidence file. |\n| `complete` | `ID [MESSAGE]` | Completes a task; refused without a prior report-done. |\n| `fail` | `ID ERROR` | Marks a task failed. |\n| `skip` | `ID [--reason REASON]` | Skips a task. |\n| `force-retry` | `ID` | Resets the attempts of a failed task, recorded. |\n| `note` | `ID TEXT` | Adds a note to a task's event log. |\n| `verify-state` |  | Checks state for consistency. |\n| `chunk-start` | `ID` | Starts building a chunk. |\n| `chunk-verify` | `ID` | Records a chunk's verification from its evidence. |\n| `verify-chunk` | `ID` | Alias of chunk-verify. |\n| `chunk-fail` | `ID REASON` | Marks a chunk failed. |\n| `fail-chunk` | `ID REASON` | Alias of chunk-fail. |\n| `expose-outputs` | `ID` | Makes a verified chunk's outputs visible to consumers. |\n| `restart-chunk` | `ID` | Resets a failed chunk and its members. |\n| `work-order` | `ID [--out OUT]` | Generates a task's work order. |\n| `record-evidence` | `[--task TASK] [--chunk CHUNK] [--check CHECK] --evidence EVIDENCE [--kind KIND]` | Records one evidence file for a task or chunk check. |\n| `sync` |  | Makes saved state follow the plan and contract maturity. |"
+  :roles (type1)
+  :in t-tools :section "Commands" :status native
+  :by inferred :source "v3 skill doc wording")
+(rule r-tools-b6 :text "| Command | Arguments | Purpose |\n|---|---|---|\n| `lint` | `[--only ONLY]` | Lints the whole tree. |\n| `contract-validate` | `ID` | Checks one contract's structure and runs its fixtures. |\n| `freeze-check` | `ID [--explain]` | Runs the freeze gate. |\n| `freeze-contract` | `ID` | Freezes a contract that passes the freeze gate. |\n| `break-contract` | `ID REASON` | Breaks a frozen contract and blocks its dependants. |\n| `promote-contract` | `ID RATIONALE` | Promotes an observed contract; the rationale is required. |\n| `contract-hash` | `[ID]` | Shows contract identity hashes. |\n| `verify-hashes` |  | Checks recorded freeze hashes. |\n| `archive-save` | `ID [--impl-ref IMPL-REF] [--work-order WORK-ORDER]` | Archives a fulfilled contract with its evidence. |\n| `archive-lookup` | `ID` | Looks a contract up in the archive. |\n| `archive-list` |  | Lists archived contracts. |\n| `archive-info` | `HASH` | Shows one archived contract. |\n| `archive-reindex` |  | Rebuilds the archive index. |\n| `replay-report` |  | Shows which tasks the archive can replay. |\n| `stub` | `[ID] [--all]` | Generates stubs from frozen contracts. |"
+  :roles (type1)
+  :in t-tools :section "Commands" :status native
+  :by inferred :source "v3 skill doc wording")
+(rule r-tools-b7 :text "| Command | Arguments | Purpose |\n|---|---|---|\n| `render-docs` | `[--check] [--out OUT]` | Renders docs from the tree; --check reports stale files. |\n| `render-views` | `[--check]` | Renders every view the root declares; --check writes nothing and reports missing or stale views. |\n| `expand` | `[--check]` | Writes every output the root's :outputs rows declare, the core expansion included; --check writes nothing and reports outputs that differ, are missing or are not produced, and source under the expansion dir. |\n| `package` | `[--check] [--out OUT]` | Builds the skill bundle; --check also lints every skill document. |\n| `pack` | `[--out OUT] [--check]` | The whole tree in, one literal pack file out (stdout or --out PATH); --check writes nothing and reports layout warnings. |\n| `unpack` | `PACK --out DIR` | A pack file in, its tree out under DIR (any path, empty or absent). |\n| `schema-export` | `[--out OUT]` | Exports the vocabulary as s-expression schema forms. |\n| `schema-check` |  | Checks a legacy DAG's field names. |\n| `to-sexpr` | `JSON [--out OUT]` | Legacy dag.json in, .tdg out (stdout or --out PATH). |\n| `from-sexpr` | `TDG [--out OUT]` | .tdg in, legacy dag.json out (stdout or --out PATH); nothing written on error. |\n| `migrate` | `TDAG [--out OUT]` | A v2 dag.json, or a tdag v1.3 DAG (the predecessor's dag.json: one epic, its queues and tasks, no chunks or contracts), in; .tdg out (stdout or --out PATH). |\n| `cite-verify` | `[--offline]` | Checks every claim's quote at its source. |\n| `scaffold` | `BRIEF DIR` | Starts a new suite from an intent brief. |\n| `suggest-chunks` |  | Proposes chunkings; advisory. |\n| `manifest-check` |  | Validates the manifest. |\n| `wash-start` | `--phase PHASE --about ABOUT` | Opens a wash record at a gate. |\n| `wash-prompt` | `ID` | Prints the text the wash slot sends for the next pass; saves nothing. |\n| `wash-prewash` |  | Runs the checks compiled from findings before a wash. |\n| `wash-load` | `ID` | Shows a wash record. |\n| `wash-collect` | `ID OUTPUT-FILE [--tokens TOKENS]` | Runs the next wash pass with the reply in OUTPUT-FILE as the model's answer and saves the record. |\n| `wash-status` |  | Counts worker-phase washes per washer. |\n| `aar-scaffold` | `TYPE ID [--harness HARNESS] [--file]` | Scaffolds an after-action report. |\n| `aar-validate` | `FILE` | Validates an after-action report. |\n| `aar-compile` |  | Compiles findings with detectors into checks. |"
+  :roles (type1)
+  :in t-tools :section "Commands" :status native
+  :by inferred :source "v3 skill doc wording")
+(rule r-tools-b8 :text "Exit codes: 0 clean; 1 on any error diagnostic; 2 for a usage error (CL001 unknown command, CL007 bad arguments)."
+  :roles (type1)
+  :in t-tools :section "Commands" :status native
+  :by inferred :source "v3 skill doc wording")
+(rule r-tools-b9 :text "Accepted before or after the command."
+  :roles (type1)
+  :in t-tools :section "Global options" :status native
+  :by inferred :source "v3 skill doc wording")
+(rule r-tools-b10 :text "| Option | Meaning |\n|---|---|\n| `--suite DIR` | The suite root. Default: `design/` when `design/suite.tdg` exists, else the current directory. Commands run from the project directory, and path arguments resolve against it. |\n| `--dag FILE` | Read a legacy dag.json instead of a suite; beats `TASKDAGGER_FILE`. Both `--suite` and `--dag` is CL004. |\n| `--archive DIR` | An archive to read; repeatable. Order: each `--archive`, then `TASKDAGGER_ARCHIVE` entries, then `.taskdagger/contract-archive`. Writes go to the first. |\n| `--sexp` | Print one s-expression, `(result :data D :diagnostics (DIAG ...) :exit N)`. |\n| `-v` | More detail. |"
+  :roles (type1)
+  :in t-tools :section "Global options" :status native
+  :by inferred :source "v3 skill doc wording")
+(rule r-tools-b11 :text "Set `TASKDAGGER_NOW` to a UTC time to fix the clock that `stalled` uses."
+  :roles (type1)
+  :in t-tools :section "Global options" :status native
+  :by inferred :source "v3 skill doc wording")
+(rule r-tools-b12 :text "Multiedit reads and edits files in one call. It replaces bash, read and edit for every operation it implements, on one file or many."
+  :roles (type1 type2)
+  :in t-tools :section "Multiedit" :status carried :v2 ("V2-SKILL-33")
+  :by inferred :source "v3 skill doc wording; folds carried rules r-skill-33")
+(rule r-tools-b13 :text "Run it as `multiedit COMMAND` (or `python -m taskdagger.multiedit`)."
+  :roles (type1)
+  :in t-tools :section "Multiedit" :status native
+  :by inferred :source "v3 skill doc wording")
+(rule r-tools-b14 :text "Read: `read PATH...` prints each file in ten-line blocks labelled `idx:subidx` (file place, block)."
+  :roles (type1)
+  :in t-tools :section "Multiedit" :status native
+  :by inferred :source "v3 skill doc wording")
+(rule r-tools-b15 :text "Edit: `edit PATH...` takes one s-expression of edits on standard input, `(edits (edit ...) ...)`. Each edit names `:idx` (the file's place in PATHS), `:block` (its subidx), a `:start` marker and the new `:text`. Without `:end`, the one match of `:start` is replaced; with `:end`, the span through `:end`. `:if-contains` skips an entry unless its block holds that text. Errors name the entry's list place."
+  :roles (type1)
+  :in t-tools :section "Multiedit" :status native
+  :by inferred :source "v3 skill doc wording")
+(rule r-tools-b16 :text "- All or nothing: nothing is written unless every edit resolves.\n- A marker must match exactly once in its block. No match is ME001, with the nearest lines as near misses; several matches is ME002.\n- `--dry-run` prints the diff and writes nothing.\n- `--work-order FILE` checks every file against the hashes in the work order's Files table and refuses the batch on any drift (ME004) or any file not listed (ME005).\n- `--session ID` records each file's hash on read. `read --check` and `stale` list files changed since; `edit` refuses stale files (ME007)."
+  :roles (type1)
+  :in t-tools :section "Multiedit" :status native
+  :by inferred :source "v3 skill doc wording")
+(rule r-tools-b17 :text "File commands: `mv`, `cp`, `rm`, `mkdir [-p]`. Lookups: `grep PATTERN [-C N]`, `hash` (16-hex sha256), `wc`, `stale`."
+  :roles (type1)
+  :in t-tools :section "Multiedit" :status native
+  :by inferred :source "v3 skill doc wording")
+(rule r-tools-b18 :text "Errors print `ME0xx: message` and exit 1."
+  :roles (type1)
+  :in t-tools :section "Multiedit" :status native
+  :by inferred :source "v3 skill doc wording")
+(rule t0-sexpr-runs :text "Write s-expressions that run and feed transforming code, never as decoration. taskdagger's own formats hold no JSON." :roles (type1 type2) :in t-tools :section "Multiedit" :status type0 :by type0 :source "session Hook hardlock investigation, 2026-09-0x" :quote "don't write sexpr for decoration, it needs to be able to run")
+(rule t0-multiedit-mandate :text "multiedit replaces your bash, read and edit tools for every operation it implements, on one file or many; grep and glob are no exception." :roles (type1 type2) :in t-tools :section "Multiedit" :status type0 :enforced-by (c-multiedit) :by type0 :source "session Review remaining work, 2026-08-30" :quote "multiedit replaces your bash, read, and edit tools for the operations that it implements")
+(rule t0-multiedit-whole :text "Read multiedit output whole; never pipe it through head or tail. Misuse fails loudly, because a misused multiedit is worse than none." :roles (type1 type2) :in t-tools :section "Multiedit" :status type0 :enforced-by (c-multiedit) :by type0 :source "claude.ai chat 94999792 (Spec linter for citation verification) t44.12, 2026-10-21" :quote "head and tail are not meant to be used with multiedit")
+(rule t0-multiedit-why :text "multiedit exists to cut tool calls: every call resends the whole context, so burn grows with the square of the call count." :roles (type1 type2) :in t-tools :section "Multiedit" :status type0 :by type0 :source "session Repository exploration, 2026-08-30" :quote "It exists for the purpose of minimizing tool calls to prevent token burn")
+(rule t0-no-self-trim :text "The main thread never trims its own input with head or tail; delegate the reading and trimming." :roles (type1) :in t-tools :section "Multiedit" :status type0 :by type0 :source "session Session handoff setup, 2026-09-08" :quote "SOMEBODY needs to read a file to know whether it's okay to truncate")
+(rule t0-skill-package :text "Ship the skill as NAME.skill (a zip with the extension renamed), NAME.aimpack and NAME.aimpack.txt hardlinked to it, with taskdagger package. Never bundle the design suite or test projects. Commit the .skill; leave the aimpack outputs untracked."
+  :roles (type1)
+  :in t-tools :section "Packaging" :status type0
+  :by type0 :source "cbtdag session packaging setup, 2026-08-02" :quote "packaging should be as a zip with the extension renamed to .skill ... a .aimpack ... and a hardlink copy ... .aimpack.txt")
+(rule t0-plugin-reflection :text "The plugin copy of the skill is a reflection of the built bundle: regenerate it with reflect-plugin and never edit it by hand. Its check mode reports drift."
+  :roles (type1)
+  :in t-tools :section "Packaging" :status type0
+  :by type0 :source "claude.ai chat 94999792 t44.9, 2026-10-21" :quote "it's important that we establish a policy")
+(rule t0-doc-audience :text "Docs split by audience: README.md for humans; SKILL.md, its references and llms.txt for agents. Operator notes that carry a data hazard, such as a wash stop rule, stay off the source and out of the bundle."
+  :roles (type1)
+  :in t-tools :section "Packaging" :status type0
+  :by type0 :source "cbtdag session packaging setup, 2026-08-02" :quote "human oriented stuff in a simple readme.md, agent oriented stuff in an llms.txt ... human eyes only in a concise pdf")

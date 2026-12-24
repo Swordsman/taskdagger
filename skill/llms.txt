@@ -1,0 +1,19 @@
+# taskdagger
+
+> Plan and build multi-file code by frozen contracts. Agent docs; humans read README.md.
+
+## Docs
+
+- SKILL.md: read whole first; it routes to one reference per phase.
+- references/design-phase.md: building the design suite and its exit gate.
+- references/decomposition.md: recursive black-box decomposition and primitive tasks.
+- references/brownfield.md: extracting a suite from existing code.
+- references/orchestrator.md: turning a frozen suite into a plan.
+- references/executor.md: the build loop, integration and executor discipline.
+- references/workers.md: roles, autonomy and briefing.
+- references/verification.md: who writes tests and how results are trusted.
+- references/handoff.md: moving work between sessions and machines.
+- references/aar.md: after-action reports.
+- references/wash.md: the wash slot and its presets.
+- references/tools.md: every command, multiedit and packaging.
+- references/economics.md: what tool calls cost and how to spend fewer.

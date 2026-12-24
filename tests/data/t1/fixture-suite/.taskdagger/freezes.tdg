@@ -1,0 +1,1 @@
+(freeze f-add :at "2026-12-24T00:00:00Z" :by "tools/migrate_maturity.py" :content "ec7bbb96756f027980fb9025b89ddb6ed218fe33d4ee794c75e05c5ed7faff32" :hash "45062dc2304f4d964c35bf74acc9f98dcdfbc6716cb4ea6026b2fba67d044f2b" :recipe 2)

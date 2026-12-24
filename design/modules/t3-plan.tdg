@@ -1,0 +1,174 @@
+
+(tier c-t3-plan
+  (wt-plan wt-ready)
+  "Plan chunk: derive-plan, check-plan, suggest-chunks, ready-tasks."
+  (c-plan c-plan-check c-seams c-readiness i-t3-plan)
+  (sequence c-plan (par c-plan-check c-seams c-readiness) i-t3-plan))
+
+;; ---------------------------------------------------------------- plan
+(contract c-plan :level module :type schema :for (wt-plan)
+  :covers ("F-dag-01" "F-dag-02" "F-dag-03" "F-dag-10" "F-dag-14" "F-dag-19" "F-dag-23" "F-dag-25")
+  :interface (interface
+    :description "Derives the build plan from the project contract. The spec is the plan: no separate dag file."
+    :signature "Plan(project: str, tasks: dict id->Task, edges: tuple[Edge], chunks: dict id->Chunk, tiers: tuple[str], gates: tuple[GateRecord], deferred: tuple[str]) frozen; Edge(src: str, dst: str, kind: 'order'|'bind'|'contract') frozen, dst depends on src; Task(id, kind, test-path, artifacts: tuple[str], deps: tuple[str], requires: tuple[str], chunk: str|None, pool: str|None, tier: str|None, readiness: 'parallel'|'sequential'|'hybrid'|None, phase: str|None, effort: int|None, shared-resources: tuple[str], human-gate: bool, drone: bool, wash: bool) frozen; Chunk(id, members: tuple[str], children: tuple[str], boundary-contracts: tuple[str], internal-contracts: tuple[str], parent: str|None, pool: str|None, verification-task: str|None, quality-metric: int) frozen; GateRecord(at: str, condition: str, branch: bool) frozen"
+    :invariants ("The chunk listing views (plan, chunks) show members plus the verification-task, labelled, so every task of the chunk appears."
+                 "The project contract is the one contract with :level project, or the one named by project-id; its :ordering steps are its sub-contracts."
+                 "Tiers (dc-tiers): every module contract in the project contract's :hierarchy contains is a tier and a chunk; Plan.tiers lists them in contains order; ordering only adds edges. A module contract nested deeper is a chunk whose parent is the enclosing chunk (sub-chunk), unless it has its own :task: then it is one build unit (a task whose function contracts are its internals) and no chunk, so plan never makes a chunk that holds no task (v2 chunks.md: a chunk's members are tasks, each task in exactly one chunk)."
+                 "A contract with a :task is a task; Task.id is the contract id, other fields copy the task form, absent bools are false, absent lists are ()."
+                 "A task form whose :test-path is the empty string (legacy tasks via the bridge) gives Task.test-path None; dependencies encoded as project binds (from DEP :port done) give bind edges like any other bind." "Task.chunk is the innermost enclosing chunk; Task.tier the enclosing tier; Task.phase the contract's :phase id; Task.pool the task form's :pool, else None."
+                 "Task.requires is the sorted unique ids of the contracts bound into the task: the contract ids of its dep tasks plus every non-task contract it binds to; c-readiness reads maturity of exactly these."
+                 "Chunk.children is the sorted ids of its direct sub-chunks; Chunk.pool is the common pool of its member tasks, else None."
+                 "A module's leaves are the tasks reachable through its :hierarchy; a step's leaves are its own task or its module's leaves."
+                 "(sequence|seq A B ...) adds an order edge from every leaf of each step to every leaf of the next step; (par ...) adds none; nested orderings inside a module apply within that module."
+                 "A chunk's verification-task is the member task of kind integration or verification named in its hierarchy; it is removed from members (chunk invariant)."
+                 "(gate COND body...) is evaluated once at derivation: (maturity ID STATE) is true when ID's :maturity equals STATE; (manifest KEY+) is true when get-setting(manifest, the dotted key path) is true; all/any combine. Each evaluation is a GateRecord; a false gate places its body leaves in deferred, never drops them, with P107 info."
+                 "Each (bind (from A :port p) (to B :port q)) in any contract's :references adds a bind edge from the task of A to the task of B; a dependency on a contract without a task that is :maturity observed (brownfield external provider) adds no edge and no diagnostic."
+                 "deps of a task are the sorted unique srcs of its incoming edges plus any unknown id a bind into it names (kept with P103 so check-plan reports it as P202 dangling)."
+                 "Chunk scope: for chunk C count each bind whose source task is a member of C: internal when its destination is a member of C, boundary otherwise; the bound contract is the source task's contract. quality-metric = internal*100//(internal+boundary), 100 when both are 0. Chunk.boundary-contracts / internal-contracts are the sorted source contract ids so counted."
+                 "critical-path uses c-graph critical-path with weight = effort, defaulting to 1 when effort is absent; ties prefer the lexicographically smaller predecessor (c-graph rule); it never fails for missing metadata."
+                 "plan-to-data returns canonical data (to-data) only; the command line emits it as one canonical s-expression (no JSON); no bridge call."
+                 "P101/P102 return an empty Plan (project nil, empty collections) with the diagnostic." "Never drops a node: every contract with a task appears in tasks or deferred; one that no ordering reaches is still a task, gets no order edges and a P104 warning."
+                 "derive-plan reads the Model it is given; callers pass the expanded model (c-expand load-expanded, dc-reneg-build6), so a contract written as a project macro call is a task like any other."
+                 "Diagnostic codes: P101 no project contract, P102 several project contracts and no project-id, P103 ordering or bind names an unknown id, P104 task not reached by any ordering, P105 malformed gate condition, P106 bind endpoint has no task and is not observed, P107 gate false, body deferred (info).")
+    :side-effects (none))
+  :hierarchy (contains f-derive-plan f-plan-critical-path f-plan-to-data)
+  :task (task :kind build :test-path "tests/t3/test_plan.py" :artifacts ("src/taskdagger/plan.hy" "tests/adapters/plan.hy")))
+
+(fn-contract f-derive-plan
+  ()
+  (:signature "derive-plan(model: Model, project-id: str|None = None, manifest: dict|None = None) -> tuple[Plan, list[Diagnostic]]"
+   :side-effects (none)
+   :entry "tests.adapters.plan:plan-summary")
+  ((fixture "sequence of two tiers" :input (:root "tests/data/t3/plan-basic") :expected-output (:chunks ("c-m1" "c-m2") :deferred () :diagnostics () :edges (("f-a" "f-c" order) ("f-b" "f-c" order) ("i-m1" "f-c" order)) :tasks ("f-a" "f-b" "f-c" "i-m1") :tiers ("c-m1" "c-m2")) :notes "adapter loads the suite with c-expand load-expanded, calls derive-plan, returns (:chunks sorted ids :deferred :diagnostics codes :edges sorted (src dst kind) :tasks sorted ids :tiers in order). Suite: suite header; contract c-p :level project :ordering (sequence c-m1 c-m2); c-m1 :level module :hierarchy (contains f-a f-b i-m1) :ordering (sequence (par f-a f-b)); f-a and f-b build tasks; i-m1 integration task; c-m2 :level module :hierarchy (contains f-c); f-c build task. i-m1 is c-m1's verification task, so it is not ordered after f-a/f-b inside the par, and every leaf of c-m1 precedes f-c.")
+   (fixture "build module is a task, not a chunk" :input (:root "tests/data/t3/plan-build-module") :expected-output (:chunks ("c-m1") :deferred () :diagnostics () :edges (("c-b" "i-m1" order)) :tasks ("c-b" "i-m1") :tiers ("c-m1")) :notes "Suite: c-p project :ordering (sequence c-m1); c-m1 module contains c-b and i-m1, :ordering (sequence c-b i-m1); c-b :level module with a build :task and :hierarchy (contains f-x f-y), two function contracts without tasks; i-m1 integration task. c-b is a member task of c-m1, not an empty sub-chunk (dc-fix6-b).")
+   (fixture "contracts written as macro calls" :input (:root "tests/data/t1/macro-contracts") :expected-output (:chunks ("c-m") :deferred () :diagnostics () :edges (("f-a" "f-b" order)) :tasks ("f-a" "f-b") :tiers ("c-m")) :notes "every contract of that suite exists only as a project macro call; the expanded model (load-expanded) holds them, so the plan derives them like any other (dc-reneg-build6)")
+   (fixture "gate false defers" :input (:root "tests/data/t3/plan-gate") :expected-output (:chunks ("c-m1") :deferred ("f-b") :diagnostics ("P107") :edges () :tasks ("f-a") :tiers ("c-m1")) :notes "Suite: c-p project :ordering (sequence c-m1); c-m1 module contains f-a f-b with :ordering (sequence f-a (gate (maturity f-a frozen) f-b)); f-a is provisional.")
+   (fixture "unreached task kept" :input (:root "tests/data/t3/plan-orphan") :expected-output (:chunks ("c-m1") :deferred () :diagnostics ("P104") :edges () :tasks ("f-a" "f-z") :tiers ("c-m1")) :notes "Suite as plan-gate without the gate: c-m1 contains f-a only; f-z is a top-level function contract with a task that no hierarchy or ordering names.")
+   (fixture "no project contract" :input (:root "tests/data/t3/plan-none") :expected-output (:chunks () :deferred () :diagnostics ("P101") :edges () :tasks () :tiers ()) :notes "suite header and one function contract f-a with a build task, no project contract")
+   (fixture "model must be a Model" :input (:model "x") :expected-error TypeError :notes "adapter passes the string straight to derive-plan")))
+
+(fn-contract f-plan-critical-path
+  ()
+  (:signature "critical-path(plan: Plan) -> tuple[list[str], int]: task ids on the heaviest path and its total effort"
+   :side-effects (none)
+   :entry "tests.adapters.plan:plan-critical-path")
+  ((fixture "effort absent defaults to 1" :input (:root "tests/data/t3/plan-basic") :expected-output (("f-a" "f-c") 2) :notes "no task in plan-basic sets :effort; ties broken by smallest id")
+   (fixture "cyclic plan" :input (:root "tests/data/t3/plan-cycle") :expected-error (GraphError "G002") :notes "plan-cycle (see f-check-plan); c-graph critical-path raises G002 on a cycle")))
+
+(fn-contract f-plan-to-data
+  ()
+  (:signature "plan-to-data(plan: Plan) -> Node"
+   :side-effects (none)
+   :entry "tests.adapters.plan:plan-data-head")
+  ((fixture "canonical data" :input (:root "tests/data/t3/plan-basic") :expected-output (Plan ("f-a" "f-b" "f-c" "i-m1")) :notes "adapter returns the head symbol of plan-to-data and the sorted task ids")
+   (fixture "not a plan" :input (:plan 3) :expected-error TypeError)))
+
+;; ---------------------------------------------------------------- plan-check
+(build-module c-plan-check
+  (wt-plan)
+  ("F-dag-09" "F-dag-11" "F-dag-12" "F-dag-15" "F-dag-16" "F-dag-17" "F-dag-18" "F-dag-20" "F-dag-21" "F-dag-22" "F-dag-24")
+  (:description "Validates a derived plan; collects every finding, never stops at the first."
+   :signature "check-plan(model: Model, plan: Plan, manifest: Manifest|None = None) -> list[Diagnostic] sorted by sort-diags"
+   :invariants ("Cycles come from c-graph find-cycle over all edges; the subject is the cycle path 'a -> b -> a' starting at the smallest id; no task is dropped from the levels."
+                "Threshold for quality-metric is get-setting(manifest, 'quality.threshold'), an int 0..100, default 50 (manifest None means defaults()); below it is a warning, never an error (dc-granularity)."
+                "Size band: P211 info effort absent; P217 warning effort >= 5 (split it); effort 1..4 silent; effort < 1 is P218 error."
+                "Shared resources: two tasks with a common shared-resources entry and no path between them are a pair that must not run in parallel; subject 'a b' sorted."
+                "Runtime closure: a tier with any task whose shared-resources is non-empty needs a task of kind scaffold in that tier or an earlier tier."
+                "Test-only task: a build task whose artifacts are all under tests/ (integration and verification tasks may be)."
+                "Phase independence: a task may not depend on a task whose phase has a greater :order."
+                "Diagnostic codes: P201 cycle (error), P202 dep names no task (error, subject 'task dep'), P203 id placed twice (error), P204 missing or empty test-path (error), P205 artifact claimed by two tasks (error, subject the path), P206 tier without an integration task (error, subject tier id), P207 task in no chunk or in two (error), P208 a chunk's members plus its verification task, with an undirected link from every member to the verification task and every plan edge among them, form more than one component (error), P209 verification task is a member (error), P210 quality-metric below threshold (warning, subject chunk id), P211 effort absent (info), P212 depends on a later phase (error, subject 'task dep'), P213 shared-resource pair (warning), P214 tier lacks a scaffold owner for its runtime closure (error), P215 test-only build task (error), P216 boundary contract between chunks not frozen while consumer readiness is parallel (warning), P217 effort >= 5 (warning), P218 effort < 1 (error).")
+   :side-effects (none))
+  (f-check-plan)
+  "tests/t3/test_plan_check.py"
+  ("src/taskdagger/plan_check.hy" "tests/adapters/plan_check.hy"))
+
+(fn-contract f-check-plan
+  ()
+  (:signature "check-plan(model: Model, plan: Plan, manifest: Manifest|None = None) -> list[Diagnostic]"
+   :side-effects (none)
+   :entry "tests.adapters.plan_check:check-plan-codes")
+  ((fixture "clean plan" :input (:root "tests/data/t3/plan-check-clean") :expected-output () :notes "adapter loads, derives, checks, returns the diagnostics. Suite: plan-basic plus i-m2 integration task in c-m2, effort 2 on every task, all contracts frozen.")
+   (fixture "cycle with path" :input (:root "tests/data/t3/plan-cycle") :expected-output ((Diagnostic :code "P201" :severity error :subject "f-a -> f-b -> f-a")) :notes "plan-cycle: suite header; c-p project :ordering (sequence c-m1); c-m1 module contains f-a f-b i-m1, :ordering (sequence f-a f-b); f-b :references (bind (from f-b :port out) (to f-a :port in)); every task :effort 2, every contract frozen.")
+   (fixture "duplicate artifact and missing integration" :input (:root "tests/data/t3/plan-dup-artifact") :expected-output ((Diagnostic :code "P205" :severity error :subject "src/x.hy") (Diagnostic :code "P206" :severity error :subject "c-m2")) :notes "plan-check-clean with i-m2 removed and f-c's artifacts changed to f-a's (\"src/x.hy\")")
+   (fixture "later phase dependency" :input (:root "tests/data/t3/plan-phase") :expected-output ((Diagnostic :code "P212" :severity error :subject "f-c f-a")) :notes "plan-check-clean with phases p1 order 1, p2 order 2; f-a in p2, f-c in p1")
+   (fixture "low quality metric warns" :input (:root "tests/data/t3/plan-low-metric") :expected-output ((Diagnostic :code "P210" :severity warning :subject "c-m1")) :notes "plan-check-clean plus binds f-a->f-c and f-b->f-c and none inside c-m1: c-m1 metric 0")
+   (fixture "shared resource pair" :input (:root "tests/data/t3/plan-shared") :expected-output ((Diagnostic :code "P213" :severity warning :subject "f-a f-b") (Diagnostic :code "P214" :severity error :subject "c-m1")) :notes "plan-check-clean with :shared-resources (\"db\") on f-a and f-b, which are in par")
+   (fixture "test-only task" :input (:root "tests/data/t3/plan-test-only") :expected-output ((Diagnostic :code "P215" :severity error :subject "f-b")) :notes "plan-check-clean with f-b :artifacts (\"tests/t9/test_b.py\")")
+   (fixture "plan must be a Plan" :input (:root "tests/data/t3/plan-check-clean" :plan "x") :expected-error TypeError)))
+
+;; ---------------------------------------------------------------- seams
+(build-module c-seams
+  (wt-plan)
+  ("F-dag-13")
+  (:description "Advisory re-chunking: proposes chunk boundaries along communities when a chunk's quality-metric is low."
+   :signature "suggest-chunks(plan: Plan, threshold: int = 50) -> list[Proposal]; Proposal(chunk: str, metric: int, groups: tuple[tuple[str]]) frozen"
+   :invariants ("Only chunks with quality-metric below threshold get a proposal; others are skipped."
+                "groups come from c-graph communities over the bind and order edges among the chunk's members, each group sorted, groups sorted by first id."
+                "Advisory only: never changes the plan; the user confirms (default queue = chunk, subsystem = sub-chunk)."
+                "A threshold outside 0..100 raises ValueError with code P301; callers pass get-setting(manifest, 'quality.threshold').")
+   :side-effects (none))
+  (f-suggest-chunks)
+  "tests/t3/test_seams.py"
+  ("src/taskdagger/seams.hy" "tests/adapters/seams.hy"))
+
+(fn-contract f-suggest-chunks
+  ()
+  (:signature "suggest-chunks(plan: Plan, threshold: int = 50) -> list[Proposal]"
+   :side-effects (none)
+   :entry "tests.adapters.seams:seams-of")
+  ((fixture "healthy chunks give nothing" :input (:root "tests/data/t3/plan-check-clean") :expected-output ())
+   (fixture "low metric proposes groups" :input (:root "tests/data/t3/plan-low-metric") :expected-output ((Proposal :chunk "c-m1" :metric 0 :groups (("f-a") ("f-b")))))
+   (fixture "bad threshold" :input (:root "tests/data/t3/plan-basic" :threshold 200) :expected-error (ValueError "P301"))))
+
+;; ---------------------------------------------------------------- readiness
+(build-module c-readiness
+  (wt-ready)
+  ("F-dag-04" "F-dag-05" "F-dag-06" "F-dag-07" "F-dag-08")
+  (:description "Which tasks may start now. Pure: reads plan and state, returns ordered task ids."
+   :signature "ready-tasks(plan: Plan, state: dict) -> list[str] in topological order, ties by id"
+   :invariants ("State is the run-state dict: tasks id->{status}, contracts id->{maturity stub}, chunks id->{status}, policy {readiness chunk-gate mode start-on-observed ...}. Settings are read only from state['policy']."
+                "Only tasks whose status is pending or ready are returned; deferred tasks never."
+                "Mode per task: Task.readiness, else policy readiness."
+                "parallel: every contract in Task.requires is frozen; observed is admitted only when policy start-on-observed is true; provisional never; broken never."
+                "sequential: every dep's status is completed or skipped. hybrid: deps in the same chunk use the sequential rule, deps in other chunks the parallel rule."
+                "chunk-gate (policy chunk-gate: contract | stub | verified) applies to required contracts owned by another chunk: contract needs the contract frozen, or observed when policy start-on-observed is true; stub needs it frozen with stub true, or the owning chunk verified; verified needs the owning chunk verified."
+                "policy mode spec-only makes maturity advisory: any maturity except broken satisfies the parallel rule and the frozen part of chunk-gate; chunk status conditions still apply."
+                "An integration or verification task waits until every member of its chunk and of every chunk nested in it, transitively, is completed or skipped, whatever its mode."
+                "A task in the plan missing from state raises ReadinessError code P401; an unknown readiness, chunk-gate or mode value raises ReadinessError code P402.")
+   :side-effects (none))
+  (f-ready-tasks)
+  "tests/t3/test_readiness.py"
+  ("src/taskdagger/readiness.hy" "tests/adapters/readiness.hy"))
+
+(fn-contract f-ready-tasks
+  ()
+  (:signature "ready-tasks(plan: Plan, state: dict) -> list[str]"
+   :side-effects (none)
+   :entry "tests.adapters.readiness:ready-from-lists")
+  ((fixture "parallel releases on frozen, not on completed" :input (:root "tests/data/t3/plan-basic" :frozen ("f-a" "f-b" "i-m1") :completed ()) :expected-output ("f-a" "f-b" "f-c") :notes "adapter derives the plan, builds a c-state-shaped state: every task pending unless listed in :completed (status completed), every contract provisional unless in :frozen or :observed, stub true for ids in :stubs, every chunk pending unless in :chunks (list of (id status)); policy is new-state's policy from defaults() with the :policy plist (keys readiness chunk-gate mode start-on-observed) laid over it. i-m1 waits for its members. v2 bug: f-c was withheld until f-a, f-b, i-m1 completed.")
+   (fixture "provisional does not satisfy parallel" :input (:root "tests/data/t3/plan-basic" :frozen ("f-a") :completed ()) :expected-output ("f-a" "f-b"))
+   (fixture "observed needs opt-in" :input (:root "tests/data/t3/plan-basic" :observed ("f-a" "f-b" "i-m1") :completed () :policy (:start-on-observed true)) :expected-output ("f-a" "f-b" "f-c"))
+   (fixture "sequential waits for completed" :input (:root "tests/data/t3/plan-basic" :frozen ("f-a" "f-b" "i-m1") :completed () :policy (:readiness "sequential")) :expected-output ("f-a" "f-b"))
+   (fixture "chunk gate verified honored" :input (:root "tests/data/t3/plan-basic" :frozen ("f-a" "f-b" "i-m1") :completed ("f-a" "f-b" "i-m1") :chunks (("c-m1" "verifying")) :policy (:chunk-gate "verified")) :expected-output () :notes "v2 bug: chunk-ready released f-c ignoring chunk_gate; c-m1 is not yet verified")
+   (fixture "chunk gate stub needs stubs" :input (:root "tests/data/t3/plan-basic" :frozen ("f-a" "f-b" "i-m1") :completed () :policy (:chunk-gate "stub")) :expected-output ("f-a" "f-b"))
+   (fixture "chunk gate stub met" :input (:root "tests/data/t3/plan-basic" :frozen ("f-a" "f-b" "i-m1") :stubs ("f-a" "f-b" "i-m1") :completed () :policy (:chunk-gate "stub")) :expected-output ("f-a" "f-b" "f-c"))
+   (fixture "integration waits for members" :input (:root "tests/data/t3/plan-basic" :frozen ("f-a" "f-b") :completed ("f-a")) :expected-output ("f-b"))
+   (fixture "contracts written as macro calls" :input (:root "tests/data/t1/macro-contracts" :frozen () :completed ()) :expected-output ("f-a") :notes "the adapter derives the plan from the expanded model (load-expanded); f-b follows f-a in order and f-a is provisional (dc-reneg-build6)")
+   (fixture "integration waits for nested chunks" :input (:root "tests/data/t3/plan-nested" :frozen ("f-a" "f-b" "i-m1") :completed ("f-a")) :expected-output ("f-b") :notes "plan-nested: project c-p :ordering (sequence c-m1); c-m1 :hierarchy (contains c-s1 c-s2 i-m1) :ordering (sequence (par c-s1 c-s2) i-m1); c-s1 contains build task f-a, c-s2 build task f-b; i-m1 integration task. c-m1 has no direct members, so i-m1 must wait for f-b in sub-chunk c-s2.")
+   (fixture "spec-only treats maturity as advisory" :input (:root "tests/data/t3/plan-basic" :completed () :policy (:mode "spec-only")) :expected-output ("f-a" "f-b" "f-c"))
+   (fixture "task missing from state" :input (:root "tests/data/t3/plan-basic" :omit ("f-c")) :expected-error (ReadinessError "P401") :notes "adapter drops the :omit ids from state tasks")
+   (fixture "unknown chunk gate" :input (:root "tests/data/t3/plan-basic" :policy (:chunk-gate "maybe")) :expected-error (ReadinessError "P402"))))
+
+;; ---------------------------------------------------------------- integration
+(integration i-t3-plan
+  (wt-plan wt-ready)
+  ()
+  (:description "Integration: derive and check the build plan of taskdagger's own design/ suite, whose design/plan.tdg holds the project contract; and a broken sample."
+   :invariants ("Runs against real files: load-suite, derive-plan, check-plan; returns check-plan diagnostics with severity error.")
+   :side-effects (reads-files)
+   :entry "tests.adapters.t3_plan:integration")
+  ((fixture "own design plan is clean" :input (:root "design") :expected-output ())
+   (fixture "broken sample" :input (:root "tests/data/t3/broken-plan") :expected-output ((Diagnostic :code "P201" :severity error :subject "f-a -> f-b -> f-a") (Diagnostic :code "P202" :severity error :subject "f-c f-ghost") (Diagnostic :code "P205" :severity error :subject "src/x.hy") (Diagnostic :code "P206" :severity error :subject "c-m2")) :notes "broken-plan: plan-cycle (seq f-a f-b in c-m1 with i-m1, bind f-b->f-a), plus tier c-m2 with only f-c whose artifacts equal f-a's (\"src/x.hy\") and whose bind names unknown contract f-ghost (the adapter returns check-plan errors only, so derive's P103 is not listed)")
+   (fixture "missing root" :input (:root "tests/data/t3/absent") :expected-error FileNotFoundError))
+  "tests/t3/test_plan_integration.py"
+  ("tests/t3/test_plan_integration.py" "tests/adapters/t3_plan.hy"))

@@ -1,0 +1,11 @@
+(suite freeze-defects :title "Dragonglass freeze defects (i-t2-contracts sample)" :version "1" :status draft :records (records :dir "records"))
+
+(contract c-get :level function :interface (interface :signature (-> (bundle :path Str) (bundle :path Str :body Str :title Str :backlinks List))))
+(contract c-read :level function :maturity provisional :interface (interface :signature (-> (bundle :path Str) (bundle :path Str :body Str)) :invariants ("identical to c-get minus backlinks")))
+
+(contract c-docstore :level class :maturity provisional :interface (interface :signature (bundle :get Fn :put Fn) :invariants ("attests DocumentStore")))
+
+(contract c-note :level class :type schema :maturity provisional :interface (interface :signature (bundle :path Str :body Str | rest) :invariants ("requires field raw-frontmatter")))
+
+(contract c-san :level function :interface (interface :signature "sanitize(html)" :invariants ("accepts class id title lang dir")))
+(contract c-link :level function :maturity provisional :interface (interface :signature (bundle :class Str :data-href Str) :invariants ("passes filter c-san")))

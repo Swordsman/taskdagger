@@ -1,0 +1,1 @@
+(feature "F-mini-01" :bucket mini :status in :change new :text "Ready lists the first leaf." :by inferred)

@@ -1,0 +1,12 @@
+(macro project (id tiers) :doc "A project contract over its tiers, built in order."
+  `(contract ~id :level project :maturity provisional :interface (interface :description "Adds numbers.")
+             :hierarchy (contains ~@tiers) :ordering (sequence ~@tiers)))
+
+(macro tier (id members) :doc "A module contract over its members, built in order."
+  `(contract ~id :level module :maturity provisional :hierarchy (contains ~@members) :ordering (sequence ~@members)))
+
+(macro leaf (id test art) :doc "A function contract with one fixture and a build task."
+  `(contract ~id :level function :maturity provisional
+             :interface (interface :description "Adds two numbers." :signature "add2(a, b) -> int" :entry "tests.adapters.fixtures:add2")
+             :fixtures ((fixture "sum" :input (:a 1 :b 2) :expected-output 3))
+             :task (task :kind build :test-path ~test :artifacts (~art))))

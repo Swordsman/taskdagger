@@ -1,0 +1,7 @@
+# taskdagger stub for f-json-to-tree signature-hash c534de5e095aab66
+def bridge_heads(*, json=None, form=None):
+    args = {'json': json, 'form': form}
+    for inp, out in [({'json': '{"epic":{"id":"e","title":"E"},"tasks":[{"dependencies":[],"description":"d","id":"a","output_artifacts":["x.py"]}]}', 'form': None}, {'diagnostics': [], 'forms': [['suite', 'e'], ['contract', 'project:e'], ['contract', 'a']]}), ({'json': '{"epic":{"id":"e","title":"E"},"tasks":[{"dependencies":[],"description":"d","id":"a","output_artifacts":["x.py"]}]}', 'form': 'a'}, '(contract a :level function :maturity provisional :interface (interface :description "d") :task (task :kind build :test-path "" :artifacts ("x.py")) :meta (meta :legacy "{\\"$absent\\":[\\"test_path\\"]}"))'), ({'json': '{"contracts":[{"contract_maturity":"violated","id":"c"}],"epic":{"id":"e","title":"E"},"tasks":[]}', 'form': None}, {'diagnostics': [['Diagnostic', 'code', 'B002', 'severity', 'warning', 'subject', 'contract c contract_maturity']], 'forms': [['suite', 'e'], ['contract', 'project:e'], ['contract', 'c']]}), ({'json': '{"chunks":[{"id":"a"}],"epic":{"id":"e","title":"E"},"tasks":[{"id":"a"}]}', 'form': None}, {'diagnostics': [['Diagnostic', 'code', 'B003', 'severity', 'error', 'subject', 'a']], 'forms': [['suite', 'e'], ['contract', 'project:e'], ['contract', 'a'], ['contract', 'a']]})]:
+        if args == inp:
+            return out
+    raise NotImplementedError('f-json-to-tree: no fixture matches these arguments')

@@ -1,0 +1,42 @@
+(walk wk-01 :step 1 :validates (wt-skill wt-scaffold)
+  :text "The example project is a two-module greeter: one module formats a name, the other prints a greeting. The agent reads the skill doc (t-skill), sees it is in phase 0, and runs `taskdagger scaffold brief.tdg greeter/`. The command refuses a non-empty directory and writes suite.tdg, mission.tdg with the brief and one draft why per success criterion, and spec.tdg with phases.")
+
+(walk wk-02 :step 2 :validates (wt-read wt-vocab wt-model)
+  :text "`taskdagger lint --suite greeter` reads every .tdg file with the in-house reader, checks each form against the vocabulary, and builds one tree. A typo `:fro (w1)` is reported as V006 with file, line and column, and the run still lists every other finding.")
+
+(walk wk-03 :step 3 :validates (wt-lint)
+  :text "The user adds whats for formatting and printing, each :for a why, and a how-not 'string concatenation in loops'. Lint now reports only L206 for a why nothing serves yet; adding a what for it clears the warning.")
+
+(walk wk-04 :step 4 :validates (wt-contracts wt-hash wt-stubs)
+  :text "Module contracts c-format and c-print are written with function contracts f-format-name (happy: (:name \"ada\") gives \"Ada\"; error: (:name 5) raises TypeError). freeze-check passes; freeze records hash-v2; generate-stub writes a stub that returns \"Ada\" for that input so c-print can build first.")
+
+(walk wk-05 :step 5 :validates (wt-plan wt-manifest)
+  :text "plan.tdg holds the project contract with (sequence c-format c-print). derive-plan gives two tiers with integration tasks i-format and i-print; check-plan is clean; the manifest sets enforcement.mode validated and quality.threshold 50, and get-setting reads them.")
+
+(walk wk-06 :step 6 :validates (wt-ready wt-state)
+  :text "new-state copies the settings into state.policy. Because f-format-name is frozen, ready-tasks returns both f-format-name and f-print-greeting at once: contract-gated parallelism. Each start is a legal transition; completing f-print-greeting needs its report-done first.")
+
+(walk wk-07 :step 7 :validates (wt-workorder)
+  :text "`taskdagger work-order f-print-greeting` emits a self-contained brief: its contract, the f-format-name contract it depends on, both fixtures, the how-not on concatenation, the composability requirements and the test path tests/test_print.py. The self-containment check finds no skill paths.")
+
+(walk wk-08 :step 8 :validates (wt-state wt-archive)
+  :text "Fixture runs are recorded as evidence. verify-chunk on c-format succeeds only after the chunk verification evidence S006 requires exists; archive-save stores f-format-name by hash with its evidence, and a later project's lookup returns hit.")
+
+(walk wk-09 :step 9 :validates (wt-docs wt-cite wt-schema)
+  :text "render-docs writes Markdown for mission, spec, contracts and glossary with each gloss rendered as one controlled-English sentence; check-docs is clean; cite-verify confirms the one claim's quote in its local file; schema-export writes the JSON Schema.")
+
+(walk wk-10 :step 10 :validates (wt-wash wt-aar)
+  :text "At the build gate the agent runs a wash scoped to build through the manifest's wash slot; the slot, not the core, decides when it is done. The completion after-action report validates, and its one finding with a detector becomes a check for the next project's pre-wash pass.")
+
+(walk wk-11 :step 11 :validates (wt-bridge)
+  :text "A colleague's v2 dag.json for a third module is loaded with --dag; aliases are normalised, and tree-to-json gives back byte-identical canonical JSON.")
+
+(walk wk-12 :step 12 :validates (wt-cli wt-package wt-multiedit)
+  :text "Every step above was one `taskdagger` command with --sexp output. Finally `taskdagger package --check` builds the skill bundle, refusing reserved terms and home paths, and multiedit applied the last batch of doc edits in one call with a dry-run diff first.")
+
+(walk wk-14 :step 14 :validates (wt-base wt-expand)
+  :text "The greeter suite defines one project macro, (macro fn-contract (ID SIG HAPPY) ...), in a file its root reaches, and writes f-format-name as a call to it. `taskdagger expand --suite greeter` walks from the root, expands the call to base forms through the base language (its gloss renders, its (check ...) predicate runs, its citation evaluates to a verdict) and writes the contract, its fixture stub and its work-order section under the expansion dir. The user edits the generated contract by hand; `taskdagger lint --suite greeter` reports L601 for that file, and re-running expand clears it.")
+
+(walk wk-13 :step 13 :validates (wt-tree wt-docs)
+  :text "Before handing the design to reviewers, the user runs `taskdagger pack --suite greeter --out greeter.tdgpack`: one canonical s-expression file holding suite.tdg and every file its :contains lists, comments included. A reviewer runs `taskdagger unpack greeter.tdgpack --out review/` and gets the same files. `taskdagger render-views --check --suite greeter` reports nothing stale, so FEATURES.md and the prose view match the tree.")
+

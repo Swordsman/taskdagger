@@ -1,0 +1,155 @@
+(template t-decomposition :path "../skill/references/decomposition.md" :doc "Skill doc skill/references/decomposition.md, generated (dc-redo-rules)."
+  (md "# Decomposition")
+  (rule r-decomposition-b1)
+  (section "Recursive decomposition"
+    (rule r-decomposition-b2)
+    (md "For each contract, ask in order:")
+    (rule r-decomposition-b3)
+    (rule r-decomposition-b4)
+    (rule r-decomposition-b5)
+    (md "Each level emits an inventory:")
+    (rule r-decomposition-b6)
+    (rule r-decomposition-b7)
+    (md "Two modes, chosen per project and recorded as a decision form:")
+    (rule r-decomposition-b8)
+    (rule r-decomposition-b9)
+    (rule r-decomposition-b10))
+  (section "Primitive tasks"
+    (rule r-decomposition-b11)
+    (rule r-decomposition-b12)
+    (md "Token estimate guide, for implementation plus its unit tests:")
+    (rule r-decomposition-b13)
+    (rule r-decomposition-b14)
+    (rule r-decomposition-b15)
+    (rules))
+  (section "Recursive chunks"
+    (rule r-decomposition-b16)
+    (rule r-decomposition-b17)
+    (rule r-decomposition-b18)
+    (rule r-decomposition-b19)
+    (rule r-decomposition-b20)
+    (rules))
+  (section "Dependency analysis"
+    (rule r-decomposition-b21)
+    (md "For each task or group of related tasks:")
+    (rule r-decomposition-b22)
+    (rule r-decomposition-b23)
+    (rule r-decomposition-b24)
+    (rules)))
+
+(rule r-decomposition-b1 :text "Load this during the design phase when a contract is too large for one worker, and when shaping tasks and chunks before the plan. It covers how to break a contract down, when to stop, and how dependencies are analysed. The suite itself is described in `references/design-phase.md`."
+  :roles (type1) :phase p0-design
+  :in t-decomposition :section "top" :status native
+  :by inferred :source "v3 skill doc wording")
+(rule r-decomposition-b2 :text "The project is the first contract. The mission gives its outside, the spec names what is inside. Every finer contract has the same form: an interface, a hierarchy (`:hierarchy (contains ...)`), an ordering of its children, and the references that bind one child's output to the next one's input."
+  :roles (type1 type2) :phase p0-design
+  :in t-decomposition :section "Recursive decomposition" :status carried :v2 ("V2-design_phase-41")
+  :by inferred :source "v3 skill doc wording; folds carried rules r-design-phase-41")
+(rule r-decomposition-b3 :text "1. Does prior art already satisfy it? A package, a public repository or a local project whose interface and invariants match. Type 0's approval, or the sourcing setting, makes the match terminal.\n2. If not, is it axiomatic? A competent worker builds it from its contract alone. It has one responsibility, and its whole problem fits in working memory without planning an inner architecture.\n3. If neither, decompose it. Treat it as a small project: write its sub-spec and its child contracts, then ask the same questions of each child."
+  :roles (type1 type2) :phase p0-design
+  :in t-decomposition :section "Recursive decomposition" :status carried :v2 ("V2-design_phase-42")
+  :by inferred :source "v3 skill doc wording; folds carried rules r-design-phase-42")
+(rule r-decomposition-b4 :text "Stop at axioms or prior art. A contract the operator calls terminal is terminal."
+  :roles (type1) :phase p0-design
+  :in t-decomposition :section "Recursive decomposition" :status native
+  :by inferred :source "v3 skill doc wording")
+(rule r-decomposition-b5 :text "Depth limit 3, from the setting `design.recursion-depth-limit`. Reaching the limit is a diagnosis, not a target: a contract that needs a fourth level is usually misspecified at its parent. Stop and bring it to type 0."
+  :roles (type1) :phase p0-design
+  :in t-decomposition :section "Recursive decomposition" :status native
+  :by inferred :source "v3 skill doc wording")
+(rule r-decomposition-b6 :text "- The sub-spec: the contract's inner architecture.\n- The child contracts: the interfaces between its parts.\n- An axiom inventory: terminal contracts to build, each with why it is terminal.\n- A prior-art inventory: terminal contracts met by existing code, each naming the dependency and what it provides."
+  :roles (type1) :phase p0-design
+  :in t-decomposition :section "Recursive decomposition" :status native
+  :by inferred :source "v3 skill doc wording")
+(rule r-decomposition-b7 :text "Check parent coverage at every level. The union of the child interfaces must cover every capability the parent promises. A capability no child covers is a gap; a child that covers nothing the parent promises is scope creep."
+  :roles (type1) :phase p0-design
+  :in t-decomposition :section "Recursive decomposition" :status native
+  :by inferred :source "v3 skill doc wording")
+(rule r-decomposition-b8 :text "- Inline: the design thread decomposes each contract in turn. Cheaper; fine for a modest contract count.\n- Delegated: each contract goes to its own type 2. The main thread checks that the decompositions agree with each other and with the parent."
+  :roles (type1) :phase p0-design
+  :in t-decomposition :section "Recursive decomposition" :status native
+  :by inferred :source "v3 skill doc wording")
+(rule r-decomposition-b9 :text "Shape parts for reuse where it costs nothing. Reuse is a side goal and never distorts the design."
+  :roles (type1) :phase p0-design
+  :in t-decomposition :section "Recursive decomposition" :status native
+  :by inferred :source "v3 skill doc wording")
+(rule r-decomposition-b10 :text "This protocol says what to achieve, not a fixed procedure. Exercise judgment about where to cut, when to stop and which prior art fits. When type 0 is unavailable, make the call a competent colleague would make from the instructions already given."
+  :roles (type1) :phase p0-design
+  :in t-decomposition :section "Recursive decomposition" :status native
+  :by inferred :source "v3 skill doc wording")
+(rule r-decomposition-b11 :text "A task is a build unit: a contract whose children have no children, carrying a `(task ...)` form with a test path and artifacts. All of these must hold:"
+  :roles (type1) :phase p0-design
+  :in t-decomposition :section "Primitive tasks" :status native
+  :by inferred :source "v3 skill doc wording")
+(rule r-decomposition-b12 :text "1. It is one coherent unit of work.\n2. A worker can build it without asking \"what do you mean?\"\n3. It produces at least one artifact.\n4. Its acceptance criteria are testable. Tests are part of the task, never a separate task.\n5. No two tasks claim the same artifact path, test paths included."
+  :roles (type1 type2) :phase p0-design
+  :in t-decomposition :section "Primitive tasks" :status carried :v2 ("V2-orchestrator-13")
+  :by inferred :source "v3 skill doc wording; folds carried rules r-orchestrator-13")
+(rule r-decomposition-b13 :text "| Kind | Tokens |\n|---|---|\n| Config or setup | 300 to 500 |\n| Simple interface | 500 to 800 |\n| Data access endpoint | 900 to 1400 |\n| External API integration | 1200 to 1800 |\n| Complex logic | 1400 to 2200 |"
+  :roles (type1) :phase p0-design
+  :in t-decomposition :section "Primitive tasks" :status native
+  :by inferred :source "v3 skill doc wording")
+(rule r-decomposition-b14 :text "Adjust for language verbosity. A task estimated far above the top row is not primitive: decompose it."
+  :roles (type1 type2) :phase p0-design
+  :in t-decomposition :section "Primitive tasks" :status carried :v2 ("V2-orchestrator-15")
+  :by inferred :source "v3 skill doc wording; folds carried rules r-orchestrator-15")
+(rule r-decomposition-b15 :text "Granularity: every unit with nontrivial logic gets its own contract. A chunk quality metric below `quality.threshold` (default 50) is a warning, not a reason to merge. A dense cut means look for a narrower waist. `taskdagger suggest-chunks` offers advisory chunkings when the metric is low; type 0 confirms."
+  :roles (type1) :phase p0-design
+  :in t-decomposition :section "Primitive tasks" :status native
+  :by inferred :source "v3 skill doc wording")
+(rule r-decomposition-b16 :text "A chunk is a module contract whose tasks build and verify together. A chunk may itself contain chunks."
+  :roles (type1 type2) :phase p0-design
+  :in t-decomposition :section "Recursive chunks" :status kept :v2 ("V2-SKILL-12" "V2-design_phase-44" "V2-design_phase-45" "V2-design_phase-50" "V2-design_phase-51" "V2-orchestrator-16" "V2-orchestrator-20" "V2-chunks-2") :decision dc-granularity
+  :by inferred :source "v3 skill doc wording; folds carried rules r-skill-12 r-design-phase-44 r-design-phase-45 r-design-phase-50 r-design-phase-51 r-orchestrator-16 r-orchestrator-20 r-chunks-2")
+(rule r-decomposition-b17 :text "At build time a nested chunk runs as its own taskdagger project under a sub-executor. The parent executor plays type 0 for it: it commissions the work and receives the result. The sub-executor never talks to the human. The normal build loop runs inside unchanged."
+  :roles (type1 type2) :phase p0-design
+  :in t-decomposition :section "Recursive chunks" :status carried :v2 ("V2-SKILL-41" "V2-design_phase-46" "V2-design_phase-52" "V2-executor-9" "V2-chunks-13")
+  :by inferred :source "v3 skill doc wording; folds carried rules r-skill-41 r-design-phase-46 r-design-phase-52 r-executor-9 r-chunks-13")
+(rule r-decomposition-b18 :text "The frozen boundary is the recursion cut. Renegotiation, breaks or drift inside a chunk never travel upward past its frozen boundary. The parent sees only whether the promised interface still holds."
+  :roles (type1 type2) :phase p0-design
+  :in t-decomposition :section "Recursive chunks" :status carried :v2 ("V2-chunks-14")
+  :by inferred :source "v3 skill doc wording; folds carried rules r-chunks-14")
+(rule r-decomposition-b19 :text "Verification follows the same cut. A nested chunk verifies its own boundary once, at its own level. The parent cannot start verifying until every child chunk is verified, and then checks only its own boundary."
+  :roles (type1 type2) :phase p0-design
+  :in t-decomposition :section "Recursive chunks" :status carried :v2 ("V2-design_phase-48" "V2-executor-10" "V2-executor-11" "V2-state-5" "V2-state-7")
+  :by inferred :source "v3 skill doc wording; folds carried rules r-design-phase-48 r-executor-10 r-executor-11 r-state-5 r-state-7")
+(rule r-decomposition-b20 :text "Freeze wide at the parent boundary. Subdivide freely inside it with provisional contracts, which skip the freeze ceremony."
+  :roles (type1 type2) :phase p0-design
+  :in t-decomposition :section "Recursive chunks" :status kept :v2 ("V2-chunks-12" "V2-chunks-15") :decision dc-granularity
+  :by inferred :source "v3 skill doc wording; folds carried rules r-chunks-12 r-chunks-15")
+(rule r-decomposition-b21 :text "Phase 1.5 runs after the plan exists and before the first dispatch. It is skippable only when the plan is for planning or review only."
+  :roles (type1 type2) :phase p0-design
+  :in t-decomposition :section "Dependency analysis" :status carried :v2 ("V2-dependency_analysis-1")
+  :by inferred :source "v3 skill doc wording; folds carried rules r-dependency-analysis-1")
+(rule r-decomposition-b22 :text "1. Find candidate libraries for its domain.\n2. Check whether a library's types can serve as contract definitions.\n3. Check whether it can generate stubs or check fixtures.\n4. Record the suggestion against the task."
+  :roles (type1 type2) :phase p0-design
+  :in t-decomposition :section "Dependency analysis" :status carried :v2 ("V2-dependency_analysis-2" "V2-dependency_analysis-3" "V2-dependency_analysis-4" "V2-dependency_analysis-5" "V2-dependency_analysis-6")
+  :by inferred :source "v3 skill doc wording; folds carried rules r-dependency-analysis-2 r-dependency-analysis-3 r-dependency-analysis-4 r-dependency-analysis-5 r-dependency-analysis-6")
+(rule r-decomposition-b23 :text "Library suggestions are advisory. They never change the plan or a contract."
+  :roles (type1 type2) :phase p0-design
+  :in t-decomposition :section "Dependency analysis" :status carried :v2 ("V2-dependency_analysis-8")
+  :by inferred :source "v3 skill doc wording; folds carried rules r-dependency-analysis-8")
+(rule r-decomposition-b24 :text "One part is not advisory: the runtime dependency closure. For each pool, list the runtime dependencies its tasks need and name the one task that declares them in the manifest, lockfile or environment file. Do not dictate tooling; the project chooses. The executor checks the closure in its smoke check (`references/executor.md`)."
+  :roles (type1 type2) :phase p0-design
+  :in t-decomposition :section "Dependency analysis" :status carried :v2 ("V2-orchestrator-29" "V2-dependency_analysis-9" "V2-dependency_analysis-10" "V2-dependency_analysis-13")
+  :by inferred :source "v3 skill doc wording; folds carried rules r-orchestrator-29 r-dependency-analysis-9 r-dependency-analysis-10 r-dependency-analysis-13")
+(rule r-dependency-analysis-7 :text "In dependency analysis look for contract-native types, stub generators and enforcement tools for the stack." :roles (type1 type2) :phase p0-design :in t-decomposition :section "Dependency analysis" :status restored :v2 ("V2-dependency_analysis-7") :by inferred :source "v2 skill references/dependency_analysis.md")
+(rule r-dependency-analysis-12 :text "The DAG stays environment-agnostic: library choices are late-bound and per environment, so a contract defined with one library (a Zod schema in development) can be swapped for an equivalent (pydantic in a Python service) without changing the contract's meaning." :roles (type1 type2) :phase p0-design :in t-decomposition :section "Dependency analysis" :status restored :v2 ("V2-dependency_analysis-12") :by inferred :source "v2 skill references/dependency_analysis.md")
+(rule r-parallelism-1 :text "Do not re-derive two solved blockers. Live dataflow is mostly a testing-time need, not a coding-time one: workers build and test against stubs generated from frozen contracts (a stub returns the happy-path fixture and raises the error case), and composition against real implementations waits for chunk verification and integration. An interface that can be written down can be frozen, so its consumer starts at once. Writing code in parallel and blocking only for integration testing is the design, not a workaround." :roles (type1 type2) :phase p0-design :in t-decomposition :section "Recursive chunks" :status restored :v2 ("V2-parallelism-1") :by inferred :source "v2 skill references/parallelism.md")
+(rule r-parallelism-5 :text "Integration is inherently after: real implementations can only be shown to compose once they exist. It is the irreducible sequential tail, and it needs no escape hatch because it is cheap relative to the build, by design." :roles (type1 type2) :phase p0-design :in t-decomposition :section "Recursive chunks" :status restored :v2 ("V2-parallelism-5") :by inferred :source "v2 skill references/parallelism.md")
+(rule r-parallelism-6 :text "Two tasks whose side effects touch the same resource (one database, one file, one piece of external state) cannot safely run at the same time whatever their contracts say; that is why side effects are a required contract field. Partition the resource, or order just those tasks. taskdagger's ready list does not compare side effects, so the executor checks shared resources itself before dispatching tasks together." :roles (type1 type2) :phase p0-design :in t-decomposition :section "Recursive chunks" :status restored :v2 ("V2-parallelism-6") :by inferred :source "v2 skill references/parallelism.md")
+(rule r-parallelism-8 :text "Human gates wait on a person; type 0 places them during the build briefing." :roles (type1 type2) :phase p0-design :in t-decomposition :section "Recursive chunks" :status told :v2 ("V2-parallelism-8") :enforced-by (c-manifest) :by inferred :source "v2 skill references/parallelism.md")
+(rule r-parallelism-9 :text "Concurrency limits are manifest settings, never hard-coded." :roles (type1 type2) :phase p0-design :in t-decomposition :section "Recursive chunks" :status told :v2 ("V2-parallelism-9") :enforced-by (c-manifest) :by inferred :source "v2 skill references/parallelism.md")
+(rule r-parallelism-10 :text "An interface too entangled to specify narrowly gives a wide, brittle contract; the graph is telling you those tasks belong in one chunk. Do not fight dense cores: merge them, and parallelise at the next boundary out." :roles (type1 type2) :phase p0-design :in t-decomposition :section "Recursive chunks" :status restored :v2 ("V2-parallelism-10") :by inferred :source "v2 skill references/parallelism.md")
+(rule r-parallelism-11 :text "Specification and freezing are a small, cheap, mostly sequential cost paid to unlock a large parallel build. The method does not remove sequential work: it moves it to where it is cheapest (writing interfaces down) and out of where it is most expensive (implementation). Amdahl's law still applies; replay shrinks the serial and parallel parts further by turning fulfilled contracts into lookups." :roles (type1 type2) :phase p0-design :in t-decomposition :section "Recursive chunks" :status restored :v2 ("V2-parallelism-11") :by inferred :source "v2 skill references/parallelism.md")
+(rule r-chunks-1 :text "Every task belongs to exactly one connected chunk; the chunk's verification task is not a member." :roles (type1 type2) :phase p0-design :in t-decomposition :section "Recursive chunks" :status told :v2 ("V2-chunks-1") :enforced-by (c-plan-check) :by inferred :source "v2 skill references/chunks.md")
+(rule r-chunks-5 :text "Chunks move pending, in progress, verifying, verified or failed, and only through taskdagger commands." :roles (type1 type2) :phase p0-design :in t-decomposition :section "Recursive chunks" :status told :v2 ("V2-chunks-5") :enforced-by (c-state) :by inferred :source "v2 skill references/chunks.md")
+(rule r-chunks-9 :text "A chunk gate (contract, stub or verified) limits what its consumers may claim; the completion report records that limit." :roles (type1 type2) :phase p0-design :in t-decomposition :section "Recursive chunks" :status told :v2 ("V2-chunks-9") :enforced-by (c-readiness) :by inferred :source "v2 skill references/chunks.md")
+(rule r-chunks-10 :text "A broken boundary makes its consumers respond per the drift policy; their work is not necessarily wasted." :roles (type1 type2) :phase p0-design :in t-decomposition :section "Recursive chunks" :status restored :v2 ("V2-chunks-10") :by inferred :source "v2 skill references/chunks.md")
+(rule t0-contract-is-feedback :text "A contract that will not come out clean means split: the inability to write it is the design feedback." :roles (type1 type2) :in t-decomposition :section "Primitive tasks" :status type0 :by type0 :source "claude.ai chat aad05add (Python LSP integration) 2026-10-26, via the Taskdagger Revisions artifact" :quote "rock solid clean code which is endlessly reusable")
+(rule t0-trivial-only :text "The default is to split; only trivially obvious units (pass-through, no branching, a constant) stay unsplit. A leaf with a quality metric of zero is not a problem." :roles (type1 type2) :in t-decomposition :section "Primitive tasks" :status type0 :enforced-by (c-plan-check) :by type0 :source "claude.ai chat aad05add (Python LSP integration) 2026-10-26, via the Taskdagger Revisions artifact" :quote "couldn't all intra-module functions ... be contracts in themselves?")
+(rule t0-lifecycle-cost :text "Optimise lifecycle cost across all projects, not build-time tokens: authoring, reuse, debuggability, replaceability, onboarding, structural quality. Fine granularity pays from the start; a contract larger than its code is still worth it." :roles (type1 type2) :in t-decomposition :section "Primitive tasks" :status type0 :by type0 :source "claude.ai chat aad05add (Python LSP integration) 2026-10-26, via the Taskdagger Revisions artifact t42" :quote "would more than offset the contract size, even if it were larger than the code output itself")
+(rule t0-relinkable :text "One purpose per contract, helpers as contracts of their own, so a merge two sessions stomp leaves the helpers intact and relinkable." :roles (type1 type2) :in t-decomposition :section "Primitive tasks" :status type0 :by type0 :source "claude.ai chat e04ddf5f (TypeSafe AI feature and contract granularity) t7, 2026-10-19" :quote "C, D, and E would all land on disk intact")
+(rule t0-composability :text "Composability is structural, not cosmetic: single responsibility, independently testable, dependencies injected, state separate from computation, helpers extractable. The contract is the complexity budget." :roles (type1 type2) :in t-decomposition :section "Primitive tasks" :status type0 :enforced-by (c-workorder) :by type0 :source "claude.ai chat aad05add (Python LSP integration) 2026-10-26, via the Taskdagger Revisions artifact" :quote "rock solid clean code which is endlessly reusable")
+(rule-not r-chunks-3 :text "Split justification is normative." :v2 ("V2-chunks-3") :decision "dc-granularity" :reason "Splits are the default; split justification is no longer normative." :revisit-when "type 0 asks for it back" :by inferred :source "v2 skill references/chunks.md")
+(rule-not r-chunks-4 :text "Cache maturity relaxes the threshold." :v2 ("V2-chunks-4") :decision "dc-granularity" :reason "There is no split threshold for cache maturity to relax." :revisit-when "type 0 asks for it back" :by inferred :source "v2 skill references/chunks.md")

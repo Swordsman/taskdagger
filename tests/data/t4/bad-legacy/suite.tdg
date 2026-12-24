@@ -1,0 +1,2 @@
+(suite b :title "B" :version "1" :status draft)
+(contract p :level project :maturity provisional :meta (meta :legacy "[1]"))

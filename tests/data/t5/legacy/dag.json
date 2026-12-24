@@ -1,0 +1,10 @@
+{
+  "epic": {"id": "legacy-p", "title": "Legacy mini"},
+  "tasks": [
+    {"id": "a", "description": "First task", "dependencies": [], "output_artifacts": ["src/a.py"], "test_path": "tests/test_a.py"},
+    {"id": "b", "description": "Second task", "dependencies": ["a"], "output_artifacts": ["src/b.py"], "test_path": "tests/test_b.py", "contract_ids": ["c1"]},
+    {"id": "c", "description": "Third task", "dependencies": ["b"], "output_artifacts": ["src/c.py"], "test_path": "tests/test_c.py"}
+  ],
+  "chunks": [{"id": "k1", "name": "Chunk one", "members": ["b", "c"]}],
+  "contracts": [{"id": "c1", "type": "interface", "contract_maturity": "frozen", "name": "B's interface", "scope": "b"}]
+}

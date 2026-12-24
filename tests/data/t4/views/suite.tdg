@@ -1,0 +1,2 @@
+(suite v :title "Views" :version "1" :status draft :contains ("f.tdg")
+  :views ((view "F.md" :render features) (view "E.md" :render errata)))

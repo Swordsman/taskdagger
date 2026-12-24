@@ -1,0 +1,418 @@
+
+(tier c-t3-exec
+  (wt-state wt-archive wt-manifest)
+  "Execution chunk: manifest settings, the pure state machine, locked state persistence, the contract archive."
+  (c-manifest c-state c-store c-archive i-t3-exec)
+  (sequence c-manifest c-state (par c-store c-archive) i-t3-exec))
+
+;; ---------------------------------------------------------------- manifest
+(build-module c-manifest
+  (wt-manifest)
+  ("F-manifest-01" "F-manifest-02" "F-manifest-03" "F-manifest-04" "F-manifest-05" "F-manifest-06" "F-manifest-07" "F-manifest-08" "F-manifest-09" "F-state-20")
+  (:description "Loads manifest layers from .taskdagger, merges them over defaults in a fixed order, validates them, and answers per-task settings and human gates."
+   :signature (-> (bundle :root Str :profile StrOrNil :cli Dict) (bundle :manifest Dict :diagnostics DiagList))
+   :invariants ("Manifest is a plain dict with kebab-case str keys mirroring vocab/manifest.tdg: version, environment, readiness, enforcement{mode chunk-gate start-on-observed drift-policy per-contract{id->mode}}, concurrency{max-chunks-building max-tasks-per-chunk global-max-in-progress}, retry{max backoff-seconds max-total-failures checkpoint-interval}, quality{threshold}, stubs{enabled languages output-path style include-fixtures overwrite}, fixture-runner{runner args timeout-seconds failure-behavior max-retries report-path}, wash{design blueprint executor worker record-path slot options}, design{sources recursion-depth-limit decomposition-mode}, drone{default-provider providers{name->{endpoint model timeout-seconds max-rounds}} eligible-tiers}, human-gates [{pattern approvers timeout-minutes}], task-overrides [{pattern settings}], file-index{enabled include entries{path->{identity purpose connections}}}."
+                "Defaults: version 3, environment development, readiness parallel, enforcement mode validated, chunk-gate contract, start-on-observed false, drift-policy notify, concurrency 4/8/16, retry max 3 backoff-seconds 30 max-total-failures 10 checkpoint-interval 1, quality threshold 50, stubs enabled false output-path .taskdagger/stubs overwrite if-contract-changed, fixture-runner taskdagger timeout 120 fail-chunk max-retries 2 report-path .taskdagger/fixture-reports, wash design/blueprint/executor true worker false record-path .taskdagger/wash slot (preset v2-wash) options (), design sources ask recursion-depth-limit 3 decomposition-mode inline, drone none, no gates, no overrides, file-index disabled."
+                "Override order, lowest first: defaults < base manifest < selected profile < per-task overrides (task-settings only) < CLI flags. Merge is a deep merge of dicts; lists and scalars replace; task-overrides and human-gates lists concatenate, later layers last."
+                "sections log{sink}, secrets{resolve}, health-checks (list of name -> {entry before on-fail}), notify{sink on}, and per provider requests-per-minute and key. Defaults: log.sink records, secrets.resolve env, health-checks (), notify.sink none, notify.on (gate stuck failed), requests-per-minute 0 (no limit), health-check before dispatch on-fail halt. get-setting accepts log.sink, secrets.resolve, notify.sink, notify.on and drone.providers. A secret value never lands in the manifest, the tree or a record: a provider names its key by :key and the resolver returns it at call time. N011 error: a health-check entry or a program sink that is not a module:function string (subject = the name or section). N012 error: a provider :key while secrets.resolve is a program that cannot be imported (subject = provider)."
+                "the wash section is wash{design blueprint executor worker record-path slot options}; default slot (preset v2-wash), options (); closure-count, skepticism-after, emphasis-after, escalate-after and token-budget leave the core (they are v2-wash preset options, read only by that preset), so N003 no longer checks them. New section log{sink}, default records; get-setting accepts wash.slot, wash.options and log.sink."
+                "the manifest layers are settings reached from the root: RECORDS is c-tree records-dir(ROOT) (default .taskdagger, cv-records), so the paths below read RECORDS/manifest.tdg and RECORDS/manifests/*.tdg."
+                "load-manifest reads ROOT/.taskdagger/manifest.tdg and every ROOT/.taskdagger/manifests/*.tdg (sorted), checks forms with the vocabulary (V codes pass through), and never raises for user errors; a missing .taskdagger directory gives defaults with no diagnostics."
+                "Every consumer reads settings through get-setting(manifest, 'a.b') with the dotted key paths of the layout above (dc-settings): readiness, enforcement.mode (spec-only|validated|enforced), enforcement.chunk-gate (contract|stub|verified), enforcement.start-on-observed (bool), enforcement.drift-policy, retry.max, retry.backoff-seconds, quality.threshold (int 0..100), stubs.*, wash.*, drone.*; an unknown key raises KeyError."
+                "Human gates match task ids by fnmatch glob; a gated task must pass waiting-human and human-approve events before start (c-state S008)."
+                "List indexes in subjects are 0-based."
+                "Diagnostic codes: N001 requested profile not found, N002 more than one base manifest, N003 value out of range (minimums: concurrency.* 1, retry.max 0, retry.backoff-seconds 0, retry.max-total-failures 1, retry.checkpoint-interval 1, fixture-runner.timeout-seconds 1, max-retries 0, design.recursion-depth-limit 1; quality.threshold 0..100), N004 max-tasks-per-chunk greater than global-max-in-progress, N005 duplicate manifest name, N006 empty gate or override pattern, N007 drone default-provider or per-task provider not declared, N008 file matching file-index include has no entry (warning), N009 absolute or home path in a path setting, N010 file-index entry names a missing file.")
+   :side-effects (reads-files))
+  (f-defaults f-get-setting f-records-path f-merge-layers f-load-manifest f-validate-manifest f-task-settings f-human-gates f-check-file-index)
+  "tests/t3/test_manifest.py"
+  ("src/taskdagger/manifest.hy" "tests/adapters/manifest.hy"))
+
+(fn-contract f-defaults
+  ()
+  (:signature "defaults() -> Manifest (a fresh dict each call)"
+   :side-effects (none)
+   :entry "tests.adapters.manifest:manifest-defaults-pick")
+  ((fixture "key defaults" :input () :expected-output (:chunk-gate "contract" :mode "validated" :retry-max 3 :threshold 50 :worker-wash false) :notes "adapter returns those five values from defaults()")
+   (fixture "takes no arguments" :input (:extra 1) :expected-error TypeError)))
+
+(fn-contract f-get-setting
+  ()
+  (:signature "get-setting(manifest: dict, key: str) -> value at the dotted key path; KeyError for an unknown key"
+   :side-effects (none)
+   :entry "tests.adapters.manifest:manifest-get-setting")
+  ((fixture "dotted keys" :input (:keys ("readiness" "enforcement.mode" "enforcement.start-on-observed" "quality.threshold")) :expected-output ("parallel" "validated" false 50) :notes "adapter calls get-setting(defaults(), k) for each key and returns the values in order")
+   (fixture "unknown key" :input (:keys ("plan.chunk-gate")) :expected-error KeyError)))
+
+(fn-contract f-merge-layers
+  ()
+  (:signature "merge-layers(layers: list[dict]) -> dict; never mutates its inputs"
+   :side-effects (none)
+   :entry "taskdagger.manifest:merge-layers")
+  ((fixture "later wins, deep" :input (:layers ((:retry (:max 3 :backoff-seconds 30)) (:retry (:max 5)) (:retry (:max 1)))) :expected-output (:retry (:backoff-seconds 30 :max 1)))
+   (fixture "gate lists concatenate" :input (:layers ((:human-gates ((:pattern "a*"))) (:human-gates ((:pattern "b*"))))) :expected-output (:human-gates ((:pattern "a*") (:pattern "b*"))))
+   (fixture "layers must be dicts" :input (:layers (1 2)) :expected-error TypeError)))
+
+(fn-contract f-load-manifest
+  ()
+  (:signature "load-manifest(root: str, profile: str|None = None, cli: dict|None = None) -> tuple[Manifest, list[Diagnostic]]"
+   :side-effects (reads-files)
+   :entry "tests.adapters.manifest:manifest-load-retry")
+  ((fixture "no manifest gives defaults" :input (:texts ()) :expected-output (:codes () :retry-max 3) :notes "adapter writes each (name text) pair of :texts under a tmp ROOT/.taskdagger/manifests/, calls load-manifest(root, profile, cli) and returns codes and retry max")
+   (fixture "base then profile then cli" :input (:texts ("base.tdg" "(manifest base :kind base :retry (retry :max 5))" "ci.tdg" "(manifest ci :kind profile :retry (retry :max 1))") :profile "ci" :cli (:retry (:max 7))) :expected-output (:codes () :retry-max 7))
+   (fixture "profile over base" :input (:texts ("base.tdg" "(manifest base :kind base :retry (retry :max 5))" "ci.tdg" "(manifest ci :kind profile :retry (retry :max 1))") :profile "ci") :expected-output (:codes () :retry-max 1))
+   (fixture "unknown profile" :input (:texts ("base.tdg" "(manifest base :kind base)") :profile "prod") :expected-output (:codes ("N001") :retry-max 3))
+   (fixture "two bases" :input (:texts ("a.tdg" "(manifest a :kind base)" "b.tdg" "(manifest b :kind base)")) :expected-output (:codes ("N002") :retry-max 3))
+   (fixture "root missing" :input (:root "tests/data/t3/absent") :expected-error FileNotFoundError :notes "adapter passes :root straight through when given")))
+
+(fn-contract f-validate-manifest
+  ()
+  (:signature "validate-manifest(manifest: dict) -> list[Diagnostic]"
+   :side-effects (none)
+   :entry "tests.adapters.manifest:manifest-validate-over-defaults")
+  ((fixture "defaults are valid" :input (:patch ()) :expected-output () :notes "adapter deep-merges :patch over defaults() and validates")
+   (fixture "negative concurrency" :input (:patch (:concurrency (:max-chunks-building 0))) :expected-output ((Diagnostic :code "N003" :severity error :subject "concurrency max-chunks-building")))
+   (fixture "per-chunk above global" :input (:patch (:concurrency (:max-tasks-per-chunk 20))) :expected-output ((Diagnostic :code "N004" :severity error :subject "concurrency")))
+   (fixture "undeclared drone provider" :input (:patch (:drone (:default-provider "ds"))) :expected-output ((Diagnostic :code "N007" :severity error :subject "drone ds")))
+   (fixture "absolute path" :input (:patch (:wash (:record-path "/home/x/wash"))) :expected-output ((Diagnostic :code "N009" :severity error :subject "wash record-path")))
+   (fixture "empty gate pattern" :input (:patch (:human-gates ((:pattern "")))) :expected-output ((Diagnostic :code "N006" :severity error :subject "human-gates[0]")))
+   (fixture "not a dict" :input (:patch nil :raw 3) :expected-error TypeError :notes "adapter passes :raw straight to validate-manifest when given")))
+
+(fn-contract f-task-settings
+  ()
+  (:signature "task-settings(manifest: dict, task-id: str, cli: dict|None = None) -> dict, after matching task-overrides in order and then cli. Keys: readiness <- readiness, retry-max <- retry.max, wash <- wash.worker, drone <- false unless overridden, drone-provider <- drone.default-provider, drone-max-rounds <- that provider's max-rounds or nil, mode <- enforcement.per-contract[id] else enforcement.mode; task-overrides :settings use these same flat keys."
+   :side-effects (none)
+   :entry "tests.adapters.manifest:manifest-task-settings")
+  ((fixture "override matches" :input (:overrides ((:pattern "t-ui-*" :settings (:drone true :retry-max 1))) :task "t-ui-login") :expected-output (:drone true :retry-max 1 :wash false) :notes "adapter builds defaults() with :overrides as task-overrides and returns drone, retry-max and wash")
+   (fixture "no match keeps defaults" :input (:overrides ((:pattern "t-ui-*" :settings (:drone true))) :task "t-core") :expected-output (:drone false :retry-max 3 :wash false))
+   (fixture "task id must be a string" :input (:overrides () :task 5) :expected-error TypeError)))
+
+(fn-contract f-human-gates
+  ()
+  (:signature "human-gates(manifest: dict, task-ids: list[str]) -> list[str], sorted ids matching any gate pattern"
+   :side-effects (none)
+   :entry "tests.adapters.manifest:manifest-human-gates")
+  ((fixture "glob match" :input (:patterns ("deploy-*") :ids ("build" "deploy-prod" "deploy-ci")) :expected-output ("deploy-ci" "deploy-prod"))
+   (fixture "no gates" :input (:patterns () :ids ("a")) :expected-output ())
+   (fixture "ids must be a list" :input (:patterns () :ids "a") :expected-error TypeError)))
+
+(fn-contract f-check-file-index
+  ()
+  (:signature "check-file-index(manifest: dict, root: str) -> list[Diagnostic]; () when file-index is disabled"
+   :side-effects (reads-files)
+   :entry "tests.adapters.manifest:manifest-file-index")
+  ((fixture "unindexed file warned" :input (:root "tests/data/t3/index" :include ("src/*.py") :entries ("src/a.py")) :expected-output ((Diagnostic :code "N008" :severity warning :subject "src/b.py")) :notes "tests/data/t3/index holds src/a.py and src/b.py; adapter enables file-index with :include and one entry per :entries path")
+   (fixture "entry for missing file" :input (:root "tests/data/t3/index" :include () :entries ("src/gone.py")) :expected-output ((Diagnostic :code "N010" :severity error :subject "src/gone.py")))
+   (fixture "root missing" :input (:root "tests/data/t3/absent" :include ("*") :entries ()) :expected-error FileNotFoundError)))
+
+(fn-contract f-records-path
+  ()
+  (:signature "records-path(root: str, value: str) -> str, ROOT-relative"
+   :invariants ("A path setting (stubs.output-path, fixture-runner.report-path, wash.record-path) and every records-relative default (the AAR dir, work-orders, contract-archive) is ROOT-relative; a leading .taskdagger means RECORDS (cv-records), c-tree records-dir(root), so a root with (records :dir \"records\") keeps every record there; any other value comes back unchanged without a trailing slash. TypeError when root or value is not a str.")
+   :entry "taskdagger.manifest:records-path")
+  ((fixture "records dir of the root" :input (:root "tests/data/t5/mini-built" :value ".taskdagger/wash") :expected-output "records/wash")
+   (fixture "the records dir itself" :input (:root "tests/data/t5/mini-built" :value ".taskdagger") :expected-output "records")
+   (fixture "default records dir" :input (:root "tests/data/t4/wo-suite" :value ".taskdagger/stubs/") :expected-output ".taskdagger/stubs" :notes "wo-suite's root names no records dir")
+   (fixture "other paths unchanged" :input (:root "tests/data/t5/mini-built" :value "notes/wash") :expected-output "notes/wash")
+   (fixture "root not a str" :input (:root 5 :value "x") :expected-error TypeError)))
+
+;; ---------------------------------------------------------------- state
+(build-module c-state
+  (wt-state)
+  ("F-contracts-31" "F-contracts-32" "F-state-01" "F-state-02" "F-state-03" "F-state-04" "F-state-05" "F-state-06" "F-state-07" "F-state-08" "F-state-09" "F-state-10" "F-state-12" "F-state-13" "F-state-14" "F-state-15" "F-state-16" "F-state-17" "F-state-18" "F-state-19" "F-state-20" "F-state-22")
+  (:description "Pure execution state machine: builds state from a plan, applies events by an explicit transition table, rolls chunk status up, cascades contract breaks, and checks consistency."
+   :signature (-> (bundle :state Dict :event Dict :plan Plan :now Str) (bundle :state Dict :diagnostics DiagList))
+   :invariants ("block requires the event field reason; it adds the marker \"manual\" to blocked-by and records reason in the task's error; unblock clears the marker. S020 accepts \"manual\" as a blocker."
+                "cascade blocking (exhausted fail, break-contract) never overwrites in_progress, waiting_human or partial tasks: they keep their status and each gets an S017 warning (subject task id) so the executor decides."
+                "Event field types are checked before any change: ids are strings, window-seconds and check are ints (check 1..7), evidence-kind is a string; a wrong type is S014 and the state is unchanged."
+                "The sync event (field contracts, the contract view id -> {maturity hash current}) runs sync-state(state, plan, contracts, now), which makes state follow the plan and the contract view: plan tasks missing from state are added pending; state tasks absent from the plan are removed when pending, ready or blocked, otherwise kept with an S027 warning; chunks are added, removed and their members, children, boundary and pool rewritten from the plan; contracts{id} maturity and hash are set from the contracts view (id -> {maturity hash}); a frozen contract whose current hash differs from its freeze hash is set broken with broken-reason \"edited after freeze\" and cascades; then roll-up and recompute; the sync event is appended like any other. f-apply-event fixtures with :base-suite build the state from that suite's plan and apply events to the plan of :suite, ending with a sync event carrying :sync-contracts (a view entry with :current unlike :hash means edited after freeze). Run state never invents maturity."
+                "record-evidence takes task or chunk or contract, check (int 1..7 or nil), evidence-kind, ok, detail; report-done with an evidence field appends that evidence item for the task in the same event and refuses ok false (S018, state unchanged)."
+                "New codes: S017 cascade skipped an active task (warning), S018 report-done with failing evidence, S027 state task no longer in the plan (warning), S028 contract maturity in state differs from the contract view (verify-state, given the view)."
+                "State is a dict of plain data (to-data renders it; c-store writes it as one run-state form): schema 3, revision int (0 when new; c-store owns increments), created-at, updated-at, policy{readiness chunk-gate mode start-on-observed retry-max backoff-seconds drift-policy gated: sorted task ids}, halted bool, tasks{id->{status attempts started-at completed-at eligible-at error reported bool provenance blocked-by: sorted ids partial-artifacts approved bool dispatch{worker dispatched-at window-seconds last-signal}|null}}, chunks{id->{status members children parent boundary pool started-at verified-at held bool evidence: ids}}, contracts{id->{maturity stub observed-at provenance hash broken-reason}}, evidence[{id ev-N, task|chunk|contract, check int|null, kind (from the record-evidence event field evidence-kind, default fixture), ok, detail, at}], events[{seq at kind ...event fields}], metrics{by-status counts, attempts, failures, verified-pools, unverified-pools}."
+                "Task states: pending ready in_progress completed failed blocked skipped waiting_human partial. Transitions (event: from -> to): start ready|partial -> in_progress; report-done in_progress -> in_progress (sets reported); dispatch ready -> ready, sets dispatch{worker dispatched-at=now window-seconds last-signal=now}; complete in_progress -> completed only when reported; fail in_progress -> ready while attempts < retry-max, else failed; partial in_progress -> partial; skip pending|ready|blocked|waiting_human|failed|partial -> skipped; retry failed -> ready; block pending|ready -> blocked; unblock blocked -> pending; waiting-human ready -> waiting_human; human-approve waiting_human -> ready. resume and complete clear dispatch. Recompute moves pending -> ready via ready-fn after every event. Any other move is S001 and leaves the state unchanged."
+                "complete records provenance from the event: worker-reported (default), executor-verified (needs an ok evidence item for the task, else S009) or executor-authored. A task is never completed unreported (S005)."
+                "fail increments attempts and sets eligible-at = now + backoff-seconds * 2^(attempts-1) (advisory for dispatchers; start does not check it); at attempts = retry-max the task fails (S011 warning, assess its contract) and every transitive dependent not completed or skipped becomes blocked with the failed id in blocked-by. retry, skip or completion of a blocker removes it from every blocked-by; a task whose blocked-by empties becomes pending, then recompute."
+                "start of a gated task that is not approved is S008; waiting-human then human-approve sets approved."
+                "break-contract sets maturity broken; every task requiring it and not completed or skipped becomes blocked by the contract id; a chunk whose child chunk's boundary contract broke becomes blocked; drift-policy halt sets halted. freeze-contract (provisional|broken|observed -> frozen, records hash; an already frozen contract is S016 and leaves the state unchanged) removes the id from every blocked-by and recomputes; a blocked chunk returns to building or pending by roll-up."
+                "Chunk states: pending building verifying verified failed blocked. Roll-up after every event: pending -> building when any member left pending/ready or any child chunk left pending (a chunk with only sub-chunks builds through them); building -> verifying when every member is completed or skipped and every child chunk is verified; a member failed -> failed. verified only by verify-chunk; fail-chunk verifying -> failed; restart-chunk failed -> building, clears its evidence and sets held; roll-up leaves a held chunk building, not moving it to verifying, until after a later event that changes a member's status or records evidence for that chunk, which clears held. Illegal chunk moves are S012."
+                "verify-chunk needs status verifying (else S012), every boundary contract frozen (else S007, one per contract, by contract id) and an ok evidence item for that chunk for each check 1..7 (member suites, internal composition, boundary fixtures vs real, interaction, semantic alignment, metric, no undeclared boundaries; else one S006 naming the missing checks, emitted after the S007s); a chunk with pool ui also needs ok evidence of kind screenshot (else S013). Only then verified, and its outputs become visible (visible-outputs)."
+                "new-state fills policy from the manifest with c-manifest get-setting: readiness, enforcement.chunk-gate, enforcement.mode, enforcement.start-on-observed, retry.max, retry.backoff-seconds, enforcement.drift-policy, and gated = human-gates over the plan's task ids. Every contract starts with stub false."
+                "Readiness is recomputed through the injected ready-fn(plan, state) -> list of task ids (default c-readiness ready-tasks), which reads only task status, contract maturity and stub, chunk status and policy."
+                "record-stub sets contracts[id].stub = true for a frozen contract; a contract not frozen is S015 and leaves the state unchanged."
+                "record-evidence appends an evidence item; it never changes a status. note appends an event with its timestamp; notes never overwrite."
+                "apply-event never mutates its input state or the plan; the plan is immutable and never stored in state; events append in order with seq."
+                "Diagnostic codes: S001 illegal task transition, S002 unknown task, S003 unknown chunk, S004 unknown contract, S005 complete without report-done, S006 chunk verification evidence missing, S007 boundary contract not frozen at verify, S008 start of an unapproved gated task, S009 executor-verified without evidence, S010 unknown event kind, S011 retries exhausted (warning), S012 illegal chunk transition, S013 ui pool without screenshot evidence, S014 event missing a required field, S015 record-stub on a contract that is not frozen, S016 freeze-contract on a contract already frozen. verify-state: S020 blocked with no broken contract or failed task in blocked-by, S021 chunk status disagrees with roll-up, S022 chunk member not in tasks, S023 in_progress without started-at, S024 completed without provenance, S025 schema version not 3, S026 plan task missing from state. reconcile: S030 in_progress task with now - dispatched-at > window-seconds and worker not in live-workers (warning). preflight: S040 no state, S042 boundary contract not frozen, S043 frozen contract without passing fixture evidence, S044 stub missing while stubs enabled; S042-S044 are errors in enforced mode and warnings otherwise.")
+   :side-effects (none))
+  (f-new-state f-apply-event f-chunk-events f-newly-ready f-visible-outputs f-verify-state f-resume f-reconcile f-preflight f-replay-events)
+  "tests/t3/test_state.py"
+  ("src/taskdagger/state.hy" "tests/adapters/state.hy"))
+
+(fn-contract f-new-state
+  ()
+  (:signature "new-state(plan: Plan, model: Model, manifest: dict|None = None, now: str = utc-now(), ready-fn = ready-tasks (called as ready-fn(plan, state))) -> dict"
+   :side-effects (none)
+   :entry "tests.adapters.state:state-new-summary")
+  ((fixture "abc initial" :input (:suite "tests/data/t3/exec/abc") :expected-output (:chunks (:ch1 "pending" :ch2 "pending") :contracts (:a "frozen" :b "provisional" :c "provisional") :revision 0 :schema 3 :tasks (:a "ready" :b "pending" :c "pending")) :notes "adapter returns schema, revision and the status or maturity of each task, chunk and contract")
+   (fixture "plan required" :input (:suite nil) :expected-error TypeError :notes "adapter calls new-state with plan None")))
+
+(fn-contract f-apply-event
+  ()
+  (:signature "apply-event(state: dict, event: dict, plan: Plan, model: Model, now: str = utc-now(), ready-fn = ready-tasks (called as ready-fn(plan, state))) -> tuple[dict, list[Diagnostic]]"
+   :side-effects (none)
+   :entry "tests.adapters.state:state-run-events")
+  ((fixture "sync adds a new plan task" :input (:base-suite "tests/data/t3/exec/ab" :suite "tests/data/t3/exec/abc" :events () :sync-contracts (:a (:maturity "frozen" :hash "h"))) :expected-output (:codes () :tasks (:a "ready" :b "pending" :c "pending")) :notes "ab: abc without contract c and module ch2; state built from ab, then a sync event against abc with :sync-contracts as its contracts field")
+   (fixture "sync keeps an active task" :input (:base-suite "tests/data/t3/exec/abc" :suite "tests/data/t3/exec/ab" :events ((:kind "start" :task "a")) :sync-contracts (:a (:maturity "frozen" :hash "h"))) :expected-output (:codes () :tasks (:a "in_progress" :b "pending")))
+   (fixture "sync breaks an edited frozen contract" :input (:base-suite "tests/data/t3/exec/abc" :suite "tests/data/t3/exec/abc" :events () :sync-contracts (:a (:maturity "frozen" :hash "h" :current "h2"))) :expected-output (:codes () :tasks (:a "blocked" :b "pending" :c "pending")))
+   (fixture "legal lifecycle" :input (:suite "tests/data/t3/exec/abc" :events ((:kind "start" :task "a") (:kind "report-done" :task "a") (:kind "complete" :task "a"))) :expected-output (:codes () :tasks (:a "completed" :b "ready" :c "pending")) :notes "adapter returns the codes of all diagnostics in order and every task status")
+   (fixture "start pending task (BG-001)" :input (:suite "tests/data/t3/exec/abc" :events ((:kind "start" :task "c"))) :expected-output (:codes ("S001") :tasks (:a "ready" :b "pending" :c "pending")))
+   (fixture "complete twice without start (BG-002)" :input (:suite "tests/data/t3/exec/abc" :events ((:kind "complete" :task "a") (:kind "complete" :task "a"))) :expected-output (:codes ("S001" "S001") :tasks (:a "ready" :b "pending" :c "pending")))
+   (fixture "complete unreported" :input (:suite "tests/data/t3/exec/abc" :events ((:kind "start" :task "a") (:kind "complete" :task "a"))) :expected-output (:codes ("S005") :tasks (:a "in_progress" :b "pending" :c "pending")))
+   (fixture "fail never-started task (BG-004)" :input (:suite "tests/data/t3/exec/abc" :events ((:kind "fail" :task "a" :error "x"))) :expected-output (:codes ("S001") :tasks (:a "ready" :b "pending" :c "pending")))
+   (fixture "skip validates status (BG-005)" :input (:suite "tests/data/t3/exec/abc" :events ((:kind "start" :task "a") (:kind "report-done" :task "a") (:kind "complete" :task "a") (:kind "skip" :task "a") (:kind "skip" :task "c"))) :expected-output (:codes ("S001") :tasks (:a "completed" :b "ready" :c "skipped")))
+   (fixture "retries exhausted then recovered (BG-019)" :input (:suite "tests/data/t3/exec/abc" :retry-max 2 :events ((:kind "start" :task "a") (:kind "fail" :task "a" :error "x") (:kind "start" :task "a") (:kind "fail" :task "a" :error "y") (:kind "retry" :task "a"))) :expected-output (:codes ("S011") :tasks (:a "ready" :b "pending" :c "pending")))
+   (fixture "exhausted blocks dependents" :input (:suite "tests/data/t3/exec/abc" :retry-max 1 :events ((:kind "start" :task "a") (:kind "fail" :task "a" :error "x"))) :expected-output (:codes ("S011") :tasks (:a "failed" :b "blocked" :c "blocked")))
+   (fixture "partial then resume work" :input (:suite "tests/data/t3/exec/abc" :events ((:kind "start" :task "a") (:kind "partial" :task "a" :artifacts ("x.py")) (:kind "start" :task "a"))) :expected-output (:codes () :tasks (:a "in_progress" :b "pending" :c "pending")))
+   (fixture "break and refreeze" :input (:suite "tests/data/t3/exec/abc" :events ((:kind "start" :task "a") (:kind "report-done" :task "a") (:kind "complete" :task "a") (:kind "break-contract" :contract "a" :reason "drift"))) :expected-output (:codes () :tasks (:a "completed" :b "blocked" :c "pending")))
+   (fixture "refreeze unblocks" :input (:suite "tests/data/t3/exec/abc" :events ((:kind "start" :task "a") (:kind "report-done" :task "a") (:kind "complete" :task "a") (:kind "break-contract" :contract "a" :reason "drift") (:kind "freeze-contract" :contract "a" :hash "h"))) :expected-output (:codes () :tasks (:a "completed" :b "ready" :c "pending")))
+   (fixture "human gate" :input (:suite "tests/data/t3/exec/abc" :gates ("a") :events ((:kind "start" :task "a") (:kind "waiting-human" :task "a") (:kind "human-approve" :task "a") (:kind "start" :task "a"))) :expected-output (:codes ("S008") :tasks (:a "in_progress" :b "pending" :c "pending")))
+   (fixture "executor-verified needs evidence" :input (:suite "tests/data/t3/exec/abc" :events ((:kind "start" :task "a") (:kind "report-done" :task "a") (:kind "complete" :task "a" :provenance "executor-verified"))) :expected-output (:codes ("S009") :tasks (:a "in_progress" :b "pending" :c "pending")))
+   (fixture "unknown task and kind" :input (:suite "tests/data/t3/exec/abc" :events ((:kind "start" :task "zz") (:kind "explode" :task "a"))) :expected-output (:codes ("S002" "S010") :tasks (:a "ready" :b "pending" :c "pending")))
+   (fixture "record-stub needs frozen" :input (:suite "tests/data/t3/exec/abc" :events ((:kind "record-stub" :contract "a") (:kind "record-stub" :contract "b"))) :expected-output (:codes ("S015") :tasks (:a "ready" :b "pending" :c "pending")) :notes "a is frozen, so its stub flag is set; b is provisional")
+   (fixture "freeze already frozen" :input (:suite "tests/data/t3/exec/abc" :events ((:kind "freeze-contract" :contract "a" :hash "h"))) :expected-output (:codes ("S016") :tasks (:a "ready" :b "pending" :c "pending")) :notes "a starts frozen")
+   (fixture "event must be a dict" :input (:suite "tests/data/t3/exec/abc" :events ("start")) :expected-error TypeError)))
+
+(fn-contract f-chunk-events
+  ()
+  (:signature "apply-event as above, observed through chunk statuses"
+   :side-effects (none)
+   :entry "tests.adapters.state:state-run-events-chunks")
+  ((fixture "roll-up to verifying" :input (:suite "tests/data/t3/exec/abc" :events ((:kind "start" :task "a") (:kind "report-done" :task "a") (:kind "complete" :task "a") (:kind "start" :task "b") (:kind "report-done" :task "b") (:kind "complete" :task "b"))) :expected-output (:chunks (:ch1 "verifying" :ch2 "pending") :codes ()) :notes "adapter returns diagnostics codes and every chunk status")
+   (fixture "verify without evidence (BG-010)" :input (:suite "tests/data/t3/exec/abc" :events ((:kind "start" :task "a") (:kind "report-done" :task "a") (:kind "complete" :task "a") (:kind "start" :task "b") (:kind "report-done" :task "b") (:kind "complete" :task "b") (:kind "verify-chunk" :chunk "ch1"))) :expected-output (:chunks (:ch1 "verifying" :ch2 "pending") :codes ("S007" "S006")))
+   (fixture "verify from evidence" :input (:suite "tests/data/t3/exec/abc" :events ((:kind "start" :task "a") (:kind "report-done" :task "a") (:kind "complete" :task "a") (:kind "start" :task "b") (:kind "report-done" :task "b") (:kind "complete" :task "b") (:kind "freeze-contract" :contract "b" :hash "h") (:kind "record-evidence" :chunk "ch1" :check 1 :ok true :detail "d") (:kind "record-evidence" :chunk "ch1" :check 2 :ok true :detail "d") (:kind "record-evidence" :chunk "ch1" :check 3 :ok true :detail "d") (:kind "record-evidence" :chunk "ch1" :check 4 :ok true :detail "d") (:kind "record-evidence" :chunk "ch1" :check 5 :ok true :detail "d") (:kind "record-evidence" :chunk "ch1" :check 6 :ok true :detail "d") (:kind "record-evidence" :chunk "ch1" :check 7 :ok true :detail "d") (:kind "verify-chunk" :chunk "ch1"))) :expected-output (:chunks (:ch1 "verified" :ch2 "pending") :codes ()))
+   (fixture "fail and restart chunk" :input (:suite "tests/data/t3/exec/abc" :events ((:kind "start" :task "a") (:kind "report-done" :task "a") (:kind "complete" :task "a") (:kind "start" :task "b") (:kind "report-done" :task "b") (:kind "complete" :task "b") (:kind "fail-chunk" :chunk "ch1" :reason "r") (:kind "restart-chunk" :chunk "ch1") (:kind "restart-chunk" :chunk "ch1"))) :expected-output (:chunks (:ch1 "building" :ch2 "pending") :codes ("S012")))
+   (fixture "parent waits for child verified" :input (:suite "tests/data/t3/exec/nested" :events ((:kind "start" :task "x") (:kind "report-done" :task "x") (:kind "complete" :task "x") (:kind "start" :task "y") (:kind "report-done" :task "y") (:kind "complete" :task "y"))) :expected-output (:chunks (:inner "verifying" :outer "building") :codes ()))
+   (fixture "parent with only sub-chunks builds" :input (:suite "tests/data/t3/plan-nested" :events ((:kind "start" :task "f-a"))) :expected-output (:chunks (:c-m1 "building" :c-s1 "building" :c-s2 "pending") :codes ()) :notes "c-m1 has no direct members, only sub-chunks c-s1 and c-s2 (dc-fix6-b)")
+   (fixture "tier holding a build module verifies" :input (:suite "tests/data/t3/plan-build-module" :events ((:kind "start" :task "c-b") (:kind "report-done" :task "c-b") (:kind "complete" :task "c-b") (:kind "record-evidence" :chunk "c-m1" :check 1 :ok true :detail "d") (:kind "record-evidence" :chunk "c-m1" :check 2 :ok true :detail "d") (:kind "record-evidence" :chunk "c-m1" :check 3 :ok true :detail "d") (:kind "record-evidence" :chunk "c-m1" :check 4 :ok true :detail "d") (:kind "record-evidence" :chunk "c-m1" :check 5 :ok true :detail "d") (:kind "record-evidence" :chunk "c-m1" :check 6 :ok true :detail "d") (:kind "record-evidence" :chunk "c-m1" :check 7 :ok true :detail "d") (:kind "verify-chunk" :chunk "c-m1"))) :expected-output (:chunks (:c-m1 "verified") :codes ()) :notes "the build module c-b is a member task of tier c-m1, not an empty sub-chunk, so the whole tier reaches verifying and then verified (dc-fix6-b)")
+   (fixture "parent blocked on child boundary break" :input (:suite "tests/data/t3/exec/nested" :events ((:kind "break-contract" :contract "x" :reason "r"))) :expected-output (:chunks (:inner "pending" :outer "blocked") :codes ()))
+   (fixture "unknown chunk" :input (:suite "tests/data/t3/exec/abc" :events ((:kind "verify-chunk" :chunk "zz"))) :expected-output (:chunks (:ch1 "pending" :ch2 "pending") :codes ("S003")))
+   (fixture "missing field" :input (:suite "tests/data/t3/exec/abc" :events ((:kind "verify-chunk"))) :expected-output (:chunks (:ch1 "pending" :ch2 "pending") :codes ("S014")))
+   (fixture "events must be dicts" :input (:suite "tests/data/t3/exec/abc" :events (7)) :expected-error TypeError)))
+
+(fn-contract f-newly-ready
+  ()
+  (:signature "newly-ready(before: dict, after: dict) -> list[str], sorted ids ready in after and not ready in before (BG-003)"
+   :side-effects (none)
+   :entry "tests.adapters.state:state-newly-ready")
+  ((fixture "only new ones" :input (:suite "tests/data/t3/exec/abc" :events ((:kind "start" :task "a") (:kind "report-done" :task "a") (:kind "complete" :task "a"))) :expected-output ("b") :notes "adapter compares the state before and after the last event")
+   (fixture "states must be dicts" :input (:suite nil :events ()) :expected-error TypeError :notes "adapter passes None for both states")))
+
+(fn-contract f-visible-outputs
+  ()
+  (:signature "visible-outputs(state: dict) -> list[str], sorted task ids whose chunk is verified (or that have no chunk) and that are completed"
+   :side-effects (none)
+   :entry "tests.adapters.state:state-visible-outputs")
+  ((fixture "hidden until chunk verified" :input (:suite "tests/data/t3/exec/abc" :events ((:kind "start" :task "a") (:kind "report-done" :task "a") (:kind "complete" :task "a"))) :expected-output ())
+   (fixture "state must be a dict" :input (:suite nil :events ()) :expected-error TypeError)))
+
+(fn-contract f-verify-state
+  ()
+  (:signature "verify-state(state: dict, plan: Plan) -> list[Diagnostic]"
+   :side-effects (none)
+   :entry "tests.adapters.state:state-verify-file")
+  ((fixture "manual block is consistent" :input (:suite "tests/data/t3/exec/abc" :state "tests/data/t3/exec/states/manual-block.tdg") :expected-output () :notes "manual-block.tdg: b blocked by (\"manual\") after a block event with reason")
+   (fixture "consistent" :input (:suite "tests/data/t3/exec/abc" :state "tests/data/t3/exec/states/clean.tdg") :expected-output () :notes "each state file is a valid abc state with one defect: clean.tdg is apply-event output after start, report-done, complete of a; blocked-frozen.tdg has b blocked by (\"a\") with a frozen and completed; rollup.tdg has ch1 verified while b is pending; orphan.tdg lists member zz in ch1; noStart.tdg has a in_progress with started-at null")
+   (fixture "blocked on frozen" :input (:suite "tests/data/t3/exec/abc" :state "tests/data/t3/exec/states/blocked-frozen.tdg") :expected-output ((Diagnostic :code "S020" :severity error :subject "b")))
+   (fixture "rollup mismatch" :input (:suite "tests/data/t3/exec/abc" :state "tests/data/t3/exec/states/rollup.tdg") :expected-output ((Diagnostic :code "S021" :severity error :subject "ch1")))
+   (fixture "orphan member" :input (:suite "tests/data/t3/exec/abc" :state "tests/data/t3/exec/states/orphan.tdg") :expected-output ((Diagnostic :code "S022" :severity error :subject "ch1 zz")))
+   (fixture "in progress without start" :input (:suite "tests/data/t3/exec/abc" :state "tests/data/t3/exec/states/noStart.tdg") :expected-output ((Diagnostic :code "S023" :severity error :subject "a")))
+   (fixture "state must be a dict" :input (:suite "tests/data/t3/exec/abc" :state nil) :expected-error TypeError)))
+
+(fn-contract f-resume
+  ()
+  (:signature "resume(state: dict, now: str = utc-now()) -> dict; every in_progress task becomes ready, attempts unchanged, dispatch cleared, one resume event appended"
+   :side-effects (none)
+   :entry "tests.adapters.state:state-resume-task")
+  ((fixture "in progress reset" :input (:suite "tests/data/t3/exec/abc" :events ((:kind "start" :task "a"))) :expected-output (:attempts 0 :status "ready") :notes "adapter resumes after the events and returns task a's attempts and status")
+   (fixture "state must be a dict" :input (:suite nil :events ()) :expected-error TypeError)))
+
+(fn-contract f-reconcile
+  ()
+  (:signature "reconcile(state: dict, live-workers: list[str], now: str) -> list[Diagnostic]"
+   :side-effects (none)
+   :entry "tests.adapters.state:state-reconcile")
+  ((fixture "overdue worker" :input (:suite "tests/data/t3/exec/abc" :events ((:kind "dispatch" :task "a" :worker "w1" :window-seconds 60) (:kind "start" :task "a")) :live () :elapsed 120) :expected-output ((Diagnostic :code "S030" :severity warning :subject "a")) :notes "adapter calls reconcile with now = the last event time plus :elapsed seconds")
+   (fixture "live worker" :input (:suite "tests/data/t3/exec/abc" :events ((:kind "dispatch" :task "a" :worker "w1" :window-seconds 60) (:kind "start" :task "a")) :live ("w1") :elapsed 120) :expected-output ())
+   (fixture "within window" :input (:suite "tests/data/t3/exec/abc" :events ((:kind "dispatch" :task "a" :worker "w1" :window-seconds 60) (:kind "start" :task "a")) :live () :elapsed 30) :expected-output ())
+   (fixture "live must be a list" :input (:suite "tests/data/t3/exec/abc" :events () :live "w1" :elapsed 0) :expected-error TypeError)))
+
+(fn-contract f-preflight
+  ()
+  (:signature "preflight(plan: Plan, state: dict|None, manifest: dict, root: str) -> list[Diagnostic]; boundary checks per chunk in plan order, then fixture evidence per contract in id order, then stubs; state None gives exactly one S040 (subject \"state\") and no other check"
+   :side-effects (reads-files)
+   :entry "tests.adapters.state:state-preflight")
+  ((fixture "enforced blocks" :input (:suite "tests/data/t3/exec/abc" :mode "enforced") :expected-output ((Diagnostic :code "S042" :severity error :subject "ch1 b") (Diagnostic :code "S043" :severity error :subject "a")) :notes "adapter uses new-state output and defaults() with enforcement mode :mode")
+   (fixture "spec-only warns" :input (:suite "tests/data/t3/exec/abc" :mode "spec-only") :expected-output ((Diagnostic :code "S042" :severity warning :subject "ch1 b") (Diagnostic :code "S043" :severity warning :subject "a")))
+   (fixture "no state" :input (:suite "tests/data/t3/exec/abc" :mode "enforced" :no-state true) :expected-output ((Diagnostic :code "S040" :severity error :subject "state")))
+   (fixture "manifest must be a dict" :input (:suite "tests/data/t3/exec/abc" :mode nil :raw-manifest 1) :expected-error TypeError)))
+
+(fn-contract f-replay-events
+  ()
+  (:signature "replay-events(plan: Plan, model: Model, events: list[dict], manifest: dict|None = None, created-at: str) -> tuple[dict, list[Diagnostic]]; equals folding apply-event over new-state, each event applied at its recorded at"
+   :side-effects (none)
+   :entry "tests.adapters.state:state-replay-same")
+  ((fixture "reconstruct equals live" :input (:suite "tests/data/t3/exec/abc" :events ((:kind "start" :task "a") (:kind "report-done" :task "a") (:kind "complete" :task "a"))) :expected-output "SAME" :notes "adapter replays the events log of the live state and returns SAME when the tasks, chunks, contracts and evidence equal the live state's, else DIFFERS")
+   (fixture "events must be a list" :input (:suite "tests/data/t3/exec/abc" :events nil :raw 3) :expected-error TypeError)))
+
+;; ---------------------------------------------------------------- store
+(build-module c-store
+  (wt-state wt-tree)
+  ("F-state-11" "F-state-14" "F-state-21" "F-tree-04" "F-tree-05" "F-out-12" "F-core-05")
+  (:description "Runtime layout under the records directory the root names (RECORDS, default ROOT/.taskdagger) and locked, revision-checked state persistence with a checkpoint log and the freeze record, all as s-expressions."
+   :signature (-> (bundle :root Str :state Dict :expected-revision IntOrNil) (bundle :revision Int))
+   :invariants ("Layout: RECORDS = c-tree records-dir(ROOT), default ROOT/.taskdagger (cv-records). It holds state.tdg, checkpoints.tdg, freezes.tdg and the directories stubs/, work-orders/, contract-archive/, fixture-reports/, manifests/, wash/; every path stays inside ROOT (resolve-in-root). No record is JSON."
+                "state.tdg holds one form (run-state K V ...): write-canonical of to-data(state) with its plist after the head; load-state reads it with read-file and from-data."
+                "Record keys and record ids are written through encode-key: a character a keyword cannot hold, and %, as %XX of its UTF-8 bytes; reading decodes them. So an id such as the bridge's project:NAME or edge:a:b is written and read back unchanged, and every key made only of keyword characters is written as before (dc-fix6-D, r6d-3)."
+                "save-state runs under fsutil locked on RECORDS/state.lock: it reads the revision on disk (None when there is no state.tdg); if it differs from expected-revision it raises StaleStateError with code T001 and writes nothing (a lost race is a caller retry, not a user diagnostic); else it writes the state with revision = expected + 1 (1 when None) by atomic-write and returns the new revision. The input dict is not mutated."
+                "load-state raises FileNotFoundError when state.tdg is absent, StateError T003 when state.tdg has a ReadError or is not exactly one run-state form, StateError T002 when schema is not 3."
+                "append-checkpoint hands each event to the log sink that get-setting(manifest, 'log.sink') names: records (default) appends one canonical (checkpoint :revision N :at T :event PLIST) line to RECORDS/checkpoints.tdg under the same lock, never rewriting a line; (program ENTRY) also calls ENTRY with the event form. With the events log in state, init plus checkpoints reconstructs state (replay-events)."
+                "Freeze record RECORDS/freezes.tdg (the freeze ledger), the one home of gate outcomes (dc-fix6-A, S1): one canonical (freeze ID :recipe 2 :hash FULL :content C [:broken REASON] :at T :by B) per line, sorted by id, rewritten whole by atomic-write under the same lock. :hash is the replay key exactly as v2 defines it (recipe v2 over signature, invariants, fixtures and side effects; c-expand contract-digest over expanded output); :content is c-expand content-digest of the whole expanded contract (S2), so any change to a frozen contract's expansion shows. It is design history, not run state: load-ledger returns {} when absent; save-ledger writes the whole ledger; init --force, sync and every state write leave it untouched. record-freeze(root, id, hash, by, now, content) adds or replaces ID's entry (a re-freeze after renegotiation drops :broken); record-break(root, id, reason, by, now) marks ID's entry :broken REASON and keeps its digests (history), KeyError when ID has no entry. Only freeze-contract, promote-contract to frozen and break-contract write it. For taskdagger's own design, tools/record_hashes.py writes it until the freeze-contract command replaces the tool (suite :outputs freeze-record)."
+                "Error codes: T001 stale revision, T002 schema mismatch, T003 unreadable state, T004 event without kind (StateError, a ValueError subclass).")
+   :side-effects (reads-files writes-files takes-locks))
+  (f-init-layout f-save-state f-load-state f-append-checkpoint)
+  "tests/t3/test_store.py"
+  ("src/taskdagger/store.hy" "tests/adapters/store.hy"))
+
+(fn-contract f-init-layout
+  ()
+  (:signature "init-layout(root: str) -> dict[str, str] of name -> root-relative path; creates missing directories, idempotent"
+   :side-effects (writes-files)
+   :entry "tests.adapters.store:store-init-dirs")
+  ((fixture "creates layout" :input () :expected-output ("contract-archive" "fixture-reports" "manifests" "stubs" "wash" "work-orders") :notes "adapter runs init-layout twice on a tmp root and lists the directories in .taskdagger sorted")
+   (fixture "root missing" :input (:root "tests/data/t3/absent") :expected-error FileNotFoundError)))
+
+(fn-contract f-save-state
+  ()
+  (:signature "save-state(root: str, state: dict, expected-revision: int|None) -> int"
+   :side-effects (writes-files takes-locks)
+   :entry "tests.adapters.store:store-save-sequence")
+  ((fixture "revisions advance" :input (:expected (nil 1 2)) :expected-output (1 2 3) :notes "adapter builds new-state from tests/data/t3/exec/abc and saves it on a tmp root once per :expected value, returning the revisions")
+   (fixture "stale write refused" :input (:expected (nil 1 1)) :expected-error (StaleStateError "T001"))
+   (fixture "first save with a revision" :input (:expected (4)) :expected-error (StaleStateError "T001"))))
+
+(fn-contract f-load-state
+  ()
+  (:signature "load-state(root: str) -> dict"
+   :side-effects (reads-files)
+   :entry "tests.adapters.store:store-load")
+  ((fixture "round trip" :input (:case "saved") :expected-output (:revision 1 :same true) :notes "adapter builds new-state from tests/data/t3/exec/abc, saves it, then loads it; same is true when tasks, chunks and contracts are equal")
+   (fixture "unreadable state" :input (:case "corrupt") :expected-error (StateError "T003") :notes "adapter writes the text (oops to state.tdg")
+   (fixture "old schema" :input (:case "schema2") :expected-error (StateError "T002") :notes "adapter writes a state with schema 2")
+   (fixture "absent" :input (:case "none") :expected-error FileNotFoundError)))
+
+(fn-contract f-append-checkpoint
+  ()
+  (:signature "append-checkpoint(root: str, revision: int, event: dict, now: str = utc-now()) -> int, the line count after appending"
+   :side-effects (writes-files takes-locks)
+   :entry "tests.adapters.store:store-checkpoints")
+  ((fixture "appends" :input (:events ((:kind "start" :task "a") (:kind "note" :text "n"))) :expected-output (1 2))
+   (fixture "event needs kind" :input (:events ((:task "a"))) :expected-error (StateError "T004"))))
+
+;; ---------------------------------------------------------------- archive
+(build-module c-archive
+  (wt-archive)
+  ("F-archive-01" "F-archive-02" "F-archive-03" "F-archive-04" "F-archive-05")
+  (:description "Content-addressed store of fulfilled contracts with evidence; lookup by exact, convention, hierarchical and near-miss match."
+   :signature (-> (bundle :archive Str :contract Form) (bundle :lookup Lookup))
+   :invariants ("Entry dir ARCHIVE/{short-hash}/ (short-hash = 16 hex of hash-v2; ARCHIVE defaults to RECORDS/contract-archive) holds contract.tdg (write-canonical of the contract form: its identity, stored once), entry.tdg (one (archive-entry ID :hash :hash-recipe-version :signature-hash :conventions :saved-at :executor-authored) form), work_order.md, implementation_ref (one line) and evidence.tdg (one canonical to-data Evidence form per line). No archive file is JSON."
+                "The archive root holds index.tdg: one (index-entry SHORT-HASH :id :hash :signature-hash) per line, sorted by short hash. It is derived only from entry dirs, so reindex rebuilds it exactly; current-index reindexes whenever the index key set differs from the entry dirs in either direction, and lookup never trusts a stale index over entries."
+                "write-entry writes into a temporary sibling dir and renames it into place, so an entry dir is complete or absent."
+                "save requires at least one Evidence item with ok true for the contract and none false, unless force (A001); passing? counts only evidence items whose contract (or task) equals the contract id, and items naming neither are ignored. It refuses an executor-authored contract even with force (A002); saving an existing hash overwrites nothing and returns the same short hash."
+                "lookup verdicts, first match wins: hit (hash-v2 equal, conventions equal); hit_convention_mismatch (hash equal, conventions differ; treat as warm start); partial_warm_start:n/m (module contract, n>0 of its m children hit); warm_start_candidate (signature-hash equal); miss. Conventions are compared as sorted lists of convention ids with their rules."
+                "archive-info returns the fields of entry.tdg as a dict."
+                "replay-report never marks a task done: every row carries verify-chunk true, because replay never bypasses chunk verification or integration."
+                "Error codes: ArchiveError A001 no passing evidence, A002 executor-authored entry. verify-hashes diagnostics: A010 recomputed hash differs from the :hash in entry.tdg (subject contract id), A011 entry file missing (subject contract id or dir name).")
+   :side-effects (reads-files writes-files))
+  (f-archive-save f-archive-lookup f-archive-list f-archive-info f-archive-reindex f-verify-hashes f-replay-report)
+  "tests/t3/test_archive.py"
+  ("src/taskdagger/archive.hy" "tests/adapters/archive.hy"))
+
+(fn-contract f-archive-save
+  ()
+  (:signature "archive-save(archive: str, model: Model, contract-id: str, evidence: list[Evidence], conventions: list[str] = (), work-order: str = '', implementation-ref: str = '', executor-authored: bool = False, force: bool = False, now: str = utc-now()) -> str short hash"
+   :side-effects (writes-files)
+   :entry "tests.adapters.archive:archive-save-files")
+  ((fixture "evidence for another task" :input (:id "f-add" :evidence (true) :evidence-contract "f-sub") :expected-error (ArchiveError "A001") :notes "adapter sets each Evidence contract to :evidence-contract")
+   (fixture "passing evidence saves" :input (:id "f-add" :evidence (true)) :expected-output (:files ("contract.tdg" "entry.tdg" "evidence.tdg" "implementation_ref" "work_order.md") :indexed true) :notes "adapter loads tests/data/t3/archive/suite (contracts f-add, f-add-v2 with f-add's signature and other invariants, f-sub, f-mul, f-other, module m-calc containing f-add f-sub f-mul), builds Evidence items with the given ok values, saves into a tmp archive and lists the entry files")
+   (fixture "force without evidence" :input (:id "f-add" :evidence () :force true) :expected-output (:files ("contract.tdg" "entry.tdg" "evidence.tdg" "implementation_ref" "work_order.md") :indexed true))
+   (fixture "no evidence (BG-020)" :input (:id "f-add" :evidence ()) :expected-error (ArchiveError "A001"))
+   (fixture "a failing item" :input (:id "f-add" :evidence (true false)) :expected-error (ArchiveError "A001"))
+   (fixture "executor-authored" :input (:id "f-add" :evidence (true) :executor-authored true :force true) :expected-error (ArchiveError "A002"))))
+
+(fn-contract f-archive-lookup
+  ()
+  (:signature "archive-lookup(archive: str, model: Model, contract-id: str, conventions: list[str] = ()) -> Lookup(verdict: str, short-hash: str|None, matched: list[str])"
+   :side-effects (reads-files)
+   :entry "tests.adapters.archive:archive-lookup-verdict")
+  ((fixture "hit" :input (:saved ("f-add") :probe "f-add") :expected-output "hit" :notes "adapter saves :saved from the archive suite with passing evidence and conventions (\"cv-a\"), then looks up :probe with :conventions (default (\"cv-a\")) and returns the verdict")
+   (fixture "convention mismatch" :input (:saved ("f-add") :probe "f-add" :conventions ("cv-b")) :expected-output "hit_convention_mismatch")
+   (fixture "hierarchical partial" :input (:saved ("f-add" "f-sub") :probe "m-calc") :expected-output "partial_warm_start:2/3")
+   (fixture "near miss" :input (:saved ("f-add") :probe "f-add-v2") :expected-output "warm_start_candidate")
+   (fixture "miss" :input (:saved ("f-add") :probe "f-other") :expected-output "miss")
+   (fixture "unknown contract" :input (:saved () :probe "nope") :expected-error KeyError)))
+
+(fn-contract f-archive-list
+  ()
+  (:signature "archive-list(archive: str) -> list[dict] of {id short-hash saved-at}, sorted by id"
+   :side-effects (reads-files)
+   :entry "tests.adapters.archive:archive-list-ids")
+  ((fixture "lists ids" :input (:saved ("f-sub" "f-add")) :expected-output ("f-add" "f-sub"))
+   (fixture "archive missing" :input (:archive "tests/data/t3/absent") :expected-error FileNotFoundError)))
+
+(fn-contract f-archive-info
+  ()
+  (:signature "archive-info(archive: str, short-hash: str) -> dict, the fields of entry.tdg"
+   :side-effects (reads-files)
+   :entry "tests.adapters.archive:archive-info-id")
+  ((fixture "info by hash" :input (:saved ("f-add")) :expected-output (:executor-authored false :hash-recipe-version 2 :id "f-add") :notes "adapter returns those three keys for the saved entry")
+   (fixture "unknown hash" :input (:saved () :hash "0000000000000000") :expected-error KeyError)))
+
+(fn-contract f-archive-reindex
+  ()
+  (:signature "archive-reindex(archive: str) -> int, entries indexed; rewrites index.tdg atomically"
+   :side-effects (reads-files writes-files)
+   :entry "tests.adapters.archive:archive-reindex-check")
+  ((fixture "rebuilds index" :input (:saved ("f-add" "f-sub")) :expected-output (:count 2 :verdict "hit") :notes "adapter deletes index.tdg, reindexes, then looks up f-add")
+   (fixture "archive missing" :input (:archive "tests/data/t3/absent") :expected-error FileNotFoundError)))
+
+(fn-contract f-verify-hashes
+  ()
+  (:signature "verify-hashes(archive: str) -> list[Diagnostic], one per bad entry, sorted by subject; the CLI exits nonzero when any is an error"
+   :side-effects (reads-files)
+   :entry "tests.adapters.archive:archive-verify")
+  ((fixture "clean" :input (:saved ("f-add" "f-sub") :tamper "none") :expected-output ())
+   (fixture "tampered contract" :input (:saved ("f-add" "f-sub") :tamper "edit-f-add") :expected-output ((Diagnostic :code "A010" :severity error :subject "f-add")) :notes "edit-f-add rewrites contract.tdg as write-canonical of f-add with invariant \"x\" appended; drop-f-sub deletes f-sub's entry.tdg")
+   (fixture "missing file" :input (:saved ("f-add" "f-sub") :tamper "drop-f-sub") :expected-output ((Diagnostic :code "A011" :severity error :subject "f-sub")))
+   (fixture "archive missing" :input (:archive "tests/data/t3/absent") :expected-error FileNotFoundError)))
+
+(fn-contract f-replay-report
+  ()
+  (:signature "replay-report(archive: str, model: Model, plan: Plan) -> list[dict] {task verdict verify-chunk} in plan task order"
+   :side-effects (reads-files)
+   :entry "tests.adapters.archive:archive-replay-report")
+  ((fixture "verification stays required" :input (:saved ("a")) :expected-output ((:task "a" :verdict "hit" :verify-chunk true) (:task "b" :verdict "miss" :verify-chunk true) (:task "c" :verdict "miss" :verify-chunk true)) :notes "adapter uses tests/data/t3/exec/abc, saves contract a with passing evidence and no conventions (b and c have distinct signatures)")
+   (fixture "plan required" :input (:saved () :plan nil) :expected-error TypeError)))
+
+;; ---------------------------------------------------------------- tier integration
+(integration i-t3-exec
+  (wt-state wt-archive wt-manifest)
+  ()
+  (:description "Integration on real files: load the manifest, init state for tests/data/t3/exec/abc, run a legal lifecycle with evidence saving after every event, break and refreeze a contract, verify ch1 from recorded evidence, archive design contract f-merge-layers (loaded from design/) from the evidence of running its own fixtures, and look it up."
+   :invariants ("Every step goes through c-store save-state/load-state on a tmp root, so revisions advance by one per event.")
+   :side-effects (reads-files writes-files takes-locks)
+   :entry "tests.adapters.t3_exec:integration")
+  ((fixture "lifecycle through the store" :input (:scenario "lifecycle") :expected-output (:a "completed" :codes () :revision 4) :notes "save the new-state (revision 1), then start, report-done, complete a, saving after each of the three events; return a's status from load-state, all codes, the revision")
+   (fixture "break and refreeze" :input (:scenario "break") :expected-output (:b-after-break "blocked" :b-after-freeze "ready"))
+   (fixture "verify chunk from evidence" :input (:scenario "verify") :expected-output (:ch1 "verified" :visible ("a" "b")) :notes "completes a and b, freezes b, records seven ok checks for ch1 from run-contract evidence, verifies ch1")
+   (fixture "archive and lookup" :input (:scenario "archive") :expected-output (:verdict "hit"))
+   (fixture "unknown scenario" :input (:scenario "nope") :expected-error KeyError))
+  "tests/t3/test_exec_integration.py"
+  ("tests/t3/test_exec_integration.py" "tests/adapters/t3_exec.hy"))

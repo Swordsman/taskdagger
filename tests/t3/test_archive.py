@@ -1,0 +1,105 @@
+"""c-archive: fixtures (both runners) plus idempotent save, stale index and replay edge cases."""
+import os
+
+import pytest
+
+from taskdagger.archive import (ArchiveError, archive_info, archive_lookup, archive_save, current_index,
+                                default_archive, verify_hashes)
+from taskdagger.fixtures import Evidence, run_contract
+from taskdagger.loader import load_suite
+from taskdagger.expand import load_expanded
+
+CIDS = [("f-archive-save", 6), ("f-archive-lookup", 6), ("f-archive-list", 2), ("f-archive-info", 2),
+        ("f-archive-reindex", 2), ("f-verify-hashes", 4), ("f-replay-report", 2)]
+AT = "2026-01-01T00:00:00Z"
+
+
+@pytest.mark.parametrize("cid,n", CIDS)
+def test_contract_fixtures(fixture_rows, cid, n):
+    rows = fixture_rows(cid)
+    assert len(rows) == n and all(ok for _, ok, _ in rows), rows
+
+
+@pytest.mark.parametrize("cid,n", CIDS)
+def test_c_fixtures_runner_agrees(monkeypatch, root, cid, n):
+    monkeypatch.chdir(root)
+    m, _ = load_expanded("design")
+    ev = run_contract(m, cid)
+    assert len(ev) == n and all(e.ok for e in ev), [(e.label, e.detail) for e in ev]
+
+
+@pytest.fixture
+def calc(root):
+    return load_suite(str(root / "tests/data/t3/archive/suite"))[0]
+
+
+def ok(cid):
+    return [Evidence(cid, "fx", True, "", None, AT)]
+
+
+def test_save_twice_keeps_first_entry(tmp_path, calc):
+    a = str(tmp_path / "arch")
+    s1 = archive_save(a, calc, "f-add", ok("f-add"), ["cv-a"], "wo1", "src/add.hy", now=AT)
+    s2 = archive_save(a, calc, "f-add", ok("f-add"), ["cv-b"], "wo2", "x", now="2027-01-01T00:00:00Z")
+    info = archive_info(a, s1)
+    assert s1 == s2 and len(s1) == 16 and info["saved-at"] == AT
+    assert info["conventions"] == [["cv-a", "Indexes are 0-based."]]
+    assert (tmp_path / "arch" / s1 / "implementation_ref").read_text() == "src/add.hy\n"
+
+
+def test_evidence_for_other_contract_does_not_count(tmp_path, calc):
+    with pytest.raises(ArchiveError) as e:
+        archive_save(str(tmp_path), calc, "f-add", ok("f-sub"))
+    assert e.value.code == "A001"
+
+
+def test_stale_index_is_rebuilt_on_lookup(tmp_path, calc):
+    a = str(tmp_path)
+    s = archive_save(a, calc, "f-add", ok("f-add"), now=AT)
+    (tmp_path / "index.tdg").write_text("")
+    assert archive_lookup(a, calc, "f-add").verdict == "hit" and s in current_index(a)
+    text = (tmp_path / "index.tdg").read_text()
+    assert text.startswith(f'(index-entry "{s}" :hash ') and ':id "f-add"' in text
+
+
+def test_lookup_without_archive_is_miss_and_default_path(tmp_path, calc):
+    assert archive_lookup(str(tmp_path / "none"), calc, "f-add").verdict == "miss"
+    assert default_archive("r") == os.path.join("r", ".taskdagger", "contract-archive")
+    (tmp_path / "suite.tdg").write_text('(suite s :title "t" :version "1" :status draft :records (records :dir "rec"))')
+    assert default_archive(str(tmp_path)) == os.path.join(str(tmp_path), "rec", "contract-archive")
+
+
+def test_unreadable_tdg_is_a011(tmp_path, calc):
+    a = str(tmp_path)
+    s = archive_save(a, calc, "f-sub", ok("f-sub"), now=AT)
+    (tmp_path / s / "contract.tdg").write_text("(contract")
+    assert [(d.code, d.subject) for d in verify_hashes(a)] == [("A011", "f-sub")]
+
+
+def test_entry_written_atomically_and_temp_dirs_ignored(tmp_path, monkeypatch):
+    # dc-reneg-review (REVIEW-r2-6): a failed write leaves no entry dir; leftover temp dirs are not entries
+    import taskdagger.archive as ar
+    import tests.adapters.archive as aa
+    m = aa.model()
+    arc = tmp_path / "arc"
+    arc.mkdir()
+    (arc / ".tmp-stale").mkdir()
+
+    def boom(*a, **k):
+        raise OSError("disk full")
+    monkeypatch.setattr(ar, "write_entry_files", boom)
+    with pytest.raises(OSError):
+        ar.archive_save(str(arc), m, "f-add", aa.make_evidence("f-add", [True]), now=aa.AT)
+    assert ar.entry_dirs(str(arc)) == [] and [p.name for p in arc.iterdir() if p.name != "index.tdg"] == [".tmp-stale"]
+    monkeypatch.undo()
+    short = ar.archive_save(str(arc), m, "f-add", aa.make_evidence("f-add", [True]), now=aa.AT)
+    assert ar.entry_dirs(str(arc)) == [short] and list(ar.current_index(str(arc))) == [short]
+
+
+def test_entry_and_evidence_are_sexpr(tmp_path, calc):
+    s = archive_save(str(tmp_path), calc, "f-add", ok("f-add"), conventions=(), now=AT)
+    entry = (tmp_path / s / "entry.tdg").read_text()
+    ev = (tmp_path / s / "evidence.tdg").read_text()
+    assert entry.startswith("(archive-entry f-add :conventions () :executor-authored false :hash ")
+    assert ev.startswith("(Evidence ") and "{" not in entry + ev
+    assert archive_info(str(tmp_path), s)["id"] == "f-add"

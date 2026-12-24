@@ -1,0 +1,14 @@
+(suite s :title "t" :version "1" :status draft)
+(contract c-p :level project :maturity frozen
+  :hierarchy (contains c-m1)
+  :ordering (sequence c-m1))
+(contract c-m1 :level module :maturity frozen
+  :hierarchy (contains c-b i-m1)
+  :ordering (sequence c-b i-m1))
+(contract c-b :level module :maturity frozen
+  :hierarchy (contains f-x f-y)
+  :task (task :kind build :test-path "tests/test_c_b.py" :artifacts ("src/c-b.hy")))
+(contract f-x :level function :maturity frozen)
+(contract f-y :level function :maturity frozen)
+(contract i-m1 :level function :maturity frozen
+  :task (task :kind integration :test-path "tests/test_i_m1.py" :artifacts ("src/i-m1.hy")))

@@ -1,0 +1,4 @@
+(suite s :title "finding test" :version "1"
+  :status draft)
+;; TODO resolve this
+(note n1 :text "clean")

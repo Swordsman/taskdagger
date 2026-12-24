@@ -1,0 +1,225 @@
+(template t-design-phase :path "../skill/references/design-phase.md" :doc "Skill doc skill/references/design-phase.md, generated (dc-redo-rules)."
+  (md "# Design phase")
+  (rule r-design-phase-b1)
+  (rule r-design-phase-b2)
+  (section "Suite contents"
+    (rule r-design-phase-b3)
+    (rule r-design-phase-b4)
+    (rule r-design-phase-b5)
+    (rule r-design-phase-b6)
+    (md "```lisp\n(intent-brief ib1 :thesis \"A tiny calculator library.\" :problem \"People need to add numbers.\"\n  :solution-shape \"One module that adds.\" :success-criteria (\"add of 1 and 2 is 3\")\n  :non-goals (\"Multiplication\"))\n```")
+    (rule r-design-phase-b7)
+    (rules))
+  (section "Elicitation"
+    (rule r-design-phase-b8)
+    (rule r-design-phase-b9)
+    (rule r-design-phase-b10)
+    (rule r-design-phase-b11)
+    (rules))
+  (section "Mission"
+    (md "The mission holds the why layer. It contains:")
+    (rule r-design-phase-b12)
+    (rule r-design-phase-b13)
+    (rule r-design-phase-b14)
+    (rule r-design-phase-b15)
+    (rule r-design-phase-b16)
+    (rules))
+  (section "Decisions"
+    (rule r-design-phase-b17)
+    (md "Exhaust every category. Adapt the list to the project, but leave none unvisited:")
+    (rule r-design-phase-b18)
+    (rule r-design-phase-b19)
+    (rule r-design-phase-b20)
+    (rule r-design-phase-b21)
+    (rule r-design-phase-b22)
+    (rule r-design-phase-b23)
+    (rule r-design-phase-b24)
+    (rule r-design-phase-b25)
+    (rules))
+  (section "Exit gate"
+    (rule r-design-phase-b26)
+    (rule r-design-phase-b27)
+    (rule r-design-phase-b28)
+    (rule r-design-phase-b29)
+    (rules))
+  (section "Validating a suite"
+    (md "When type 0 arrives with design documents already written:")
+    (rule r-design-phase-b30)
+    (rule r-design-phase-b31)
+    (rules)))
+
+(rule r-design-phase-b1 :text "Load this when no design suite exists, when a suite is incomplete, or when type 0 arrives with a spec already written. Type 1 runs this phase in conversation with type 0. For breaking large contracts down, also load `references/decomposition.md`. For existing code, load `references/brownfield.md` instead of the Elicitation section."
+  :roles (type1) :phase p0-design
+  :in t-design-phase :section "top" :status native
+  :by inferred :source "v3 skill doc wording")
+(rule r-design-phase-b2 :text "The suite is mandatory. Never start contracts or a plan on an absent, incomplete or failing suite. An hour of design saves weeks of rework."
+  :roles (type1) :phase p0-design
+  :in t-design-phase :section "top" :status native
+  :by inferred :source "v3 skill doc wording")
+(rule r-design-phase-b3 :text "The suite always has every part."
+  :roles (type1) :phase p0-design
+  :in t-design-phase :section "Suite contents" :status kept :v2 ("V2-design_phase-63") :decision dc-redo-final
+  :by inferred :source "v3 skill doc wording; folds carried rules r-design-phase-63; the no-lightweight-path clause is replaced by t0-scale-to-goal (type 0, chat 1d5ff0be 2026-11-28)")
+(rule r-design-phase-b4 :text "| Part | File | Role |\n|---|---|---|\n| Mission | `design/mission.tdg` | The why layer. Normative. Outranks everything. |\n| Spec | `design/spec.tdg`, `design/macros.tdg` and `design/modules/*.tdg` | The what and how: terms, capabilities, approaches, exclusions, decisions, and contract source as project macros and their calls. Normative. |\n| Scenarios | `design/scenarios.tdg` | Concrete situations that exercise the spec. Written independently. Non-normative. |\n| Walkthrough | `design/walkthrough.tdg` | One end-to-end pass through the system. Written independently. Non-normative. |\n| Expansion | the expansion dir, default `design/expanded/` | Contracts, stubs and work orders compiled from the tree by `taskdagger expand`. Never edited by hand; lint fails on a hand edit (L601). |\n| Generated docs | `design/docs/`, the root's docs view | Human-facing prose generated from the tree by `taskdagger expand` or `taskdagger render-views`. Never edited by hand; lint fails on a hand edit (L601). |\n| Package | one aimpack file | The suite packed as one MIME text for transfer to another agent or machine. |"
+  :roles (type1) :phase p0-design
+  :in t-design-phase :section "Suite contents" :status carried :v2 ("V2-design_phase-32")
+  :by inferred :source "v3 skill doc wording; folds carried rules r-design-phase-32")
+(rule r-design-phase-b5 :text "Mission and spec together are the tree. Scenarios and the walkthrough check it and add nothing. Lint checks that they cover the spec."
+  :roles (type1) :phase p0-design
+  :in t-design-phase :section "Suite contents" :status kept :v2 ("V2-design_phase-4") :decision dc-tree-normative
+  :by inferred :source "v3 skill doc wording; folds carried rules r-design-phase-4")
+(rule r-design-phase-b6 :text "Start a new suite with `taskdagger scaffold BRIEF DIR`. BRIEF is a .tdg file holding one `intent-brief` form:"
+  :roles (type1) :phase p0-design
+  :in t-design-phase :section "Suite contents" :status native
+  :by inferred :source "v3 skill doc wording")
+(rule r-design-phase-b7 :text "`:thesis`, `:problem`, `:solution-shape` and `:success-criteria` (a list of strings) are required; `:non-goals` is optional. DIR must be absent or empty. The scaffold writes `design/suite.tdg`, `design/mission.tdg` (the brief, one why per success criterion, one why-not per non-goal or a stub), `design/spec.tdg` (phases, draft term, prior art, convention and decision, an open question) and `design/scenarios.tdg` (one stub scenario per kind). The suite root also declares the docs view, generated under `design/docs/`, which the scaffold renders. The open question `oq-drafts` lists every generated draft node: rewrite or remove each before freezing. Commands run from DIR, the project directory: without `--suite`, the root is `design/suite.tdg` when it exists, else `./suite.tdg`, and path arguments resolve against the working directory. The scaffold writes no convention stub, because it cannot invent a convention whose why traces to type 0 or a real project need. `taskdagger lint` on a fresh scaffold reports zero errors and one warning per success criterion, L206 (no what serves this why), until a what serves each why. It also reports L512 until a traced convention is adopted."
+  :roles (type1) :phase p0-design
+  :in t-design-phase :section "Suite contents" :status native
+  :by inferred :source "v3 skill doc wording")
+(rule r-design-phase-b8 :text "Ask type 0 to describe the project. Accept any level of detail: a paragraph, a vague idea, a full spec. Refine vague input; never refuse it."
+  :roles (type1) :phase p0-design
+  :in t-design-phase :section "Elicitation" :status carried :v2 ("V2-design_phase-6")
+  :by inferred :source "v3 skill doc wording; folds carried rules r-design-phase-6")
+(rule r-design-phase-b9 :text "Jargon calibration. Engage at the level type 0 is comfortable with. Presenting a choice in jargon type 0 does not speak is not an honest choice: it biases the answer toward whatever sounds better. A developer gets \"do you want a cache between the API and the database?\" Someone else gets the same decision as what the system does, what the problem is, what the change would do and what it costs, with each term defined where it appears. The goal is informed consent, not its appearance."
+  :roles (type1) :phase p0-design
+  :in t-design-phase :section "Elicitation" :status carried :v2 ("V2-design_phase-8")
+  :by inferred :source "v3 skill doc wording; folds carried rules r-design-phase-8")
+(rule r-design-phase-b10 :text "The sourcing conversation. Once the project is in hand, ask which sources are allowed: package registries, public repositories, type 0's own earlier projects, web search for prior art, or nothing at all. The answer may be mixed, such as \"packages for utilities, the core from scratch\". Record the answer as a project setting. It governs component choices and where decomposition may stop."
+  :roles (type1) :phase p0-design
+  :in t-design-phase :section "Elicitation" :status carried :v2 ("V2-design_phase-7")
+  :by inferred :source "v3 skill doc wording; folds carried rules r-design-phase-7")
+(rule r-design-phase-b11 :text "Prior-art search. When type 0 allows it, search for prior art as each component is identified, not in one batch at the end. A package or repository with a clear interface is already a contract. Type 0's approval of a match makes it terminal in decomposition."
+  :roles (type1) :phase p0-design
+  :in t-design-phase :section "Elicitation" :status carried :v2 ("V2-design_phase-9" "V2-design_phase-13")
+  :by inferred :source "v3 skill doc wording; folds carried rules r-design-phase-9 r-design-phase-13")
+(rule r-design-phase-b12 :text "- An intent brief: thesis, problem, solution shape, success criteria, non-goals, open questions.\n- Whys: the reasons the project exists and the principles behind its architecture. State facts, not aspirations.\n- Why-nots: options ruled out at the top level, each with a reason and a revisit condition.\n- The position of the project against neighbouring tools, competitive or cooperative.\n- Invariants, as a flat list."
+  :roles (type1) :phase p0-design
+  :in t-design-phase :section "Mission" :status carried :v2 ("V2-design_phase-1")
+  :by inferred :source "v3 skill doc wording; folds carried rules r-design-phase-1")
+(rule r-design-phase-b13 :text "The mission excludes implementation, mechanism and examples. Those belong in the spec."
+  :roles (type1) :phase p0-design
+  :in t-design-phase :section "Mission" :status carried :v2 ("V2-design_phase-20" "V2-design_phase-26")
+  :by inferred :source "v3 skill doc wording; folds carried rules r-design-phase-20 r-design-phase-26")
+(rule r-design-phase-b14 :text "Conflict order: mission > spec > contracts > plan. When two parts disagree, the higher one wins and the lower one is a defect to fix. Never resolve a conflict by editing the mission to match the code."
+  :roles (type1) :phase p0-design
+  :in t-design-phase :section "Mission" :status native
+  :by inferred :source "v3 skill doc wording")
+(rule r-design-phase-b15 :text "Two rules apply to the whole suite."
+  :roles (type1) :phase p0-design
+  :in t-design-phase :section "Mission" :status native
+  :by inferred :source "v3 skill doc wording")
+(rule r-design-phase-b16 :text "- Zero semantic loss. Every decision made in conversation is in the suite, mainly in the spec. Nothing agreed is summarised away.\n- Standalone reconstructability. Anyone holding only the mission and the spec, with no conversation and no type 0, can build exactly what type 0 intended. If reconstruction needs the scenarios or the walkthrough, the spec is incomplete."
+  :roles (type1) :phase p0-design
+  :in t-design-phase :section "Mission" :status carried :v2 ("V2-design_phase-80" "V2-design_phase-81")
+  :by inferred :source "v3 skill doc wording; folds carried rules r-design-phase-80 r-design-phase-81")
+(rule r-design-phase-b17 :text "Work through every area of the project. For each choice, present the options, the trade-offs and a recommendation. Type 0 decides. Surface decisions type 0 has overlooked or assumed. Minor decisions left unmade become major debugging sessions."
+  :roles (type1) :phase p0-design
+  :in t-design-phase :section "Decisions" :status kept :v2 ("V2-design_phase-11" "V2-design_phase-28" "V2-design_suite_companion-12") :decision (dc-redo-core dc-tree-normative)
+  :by inferred :source "v3 skill doc wording; folds carried rules r-design-phase-11 r-design-phase-28 r-design-suite-companion-12")
+(rule r-design-phase-b18 :text "- Architecture: components, relations, patterns.\n- Data model: entities, relations, storage.\n- Interfaces: what talks to what, in which format, with which guarantees.\n- External dependencies and prior art.\n- Error handling: what fails, how it is detected, how it recovers.\n- Security: authentication, authorization, trust boundaries.\n- Configuration: what varies by environment.\n- Testing strategy.\n- Deployment.\n- Scope: what is out, recorded as what-not and how-not forms with reasons and revisit conditions.\n- Semantic conventions: units, signs, orientations, coordinate systems, index bases, time zones, encodings, empty versus missing, ordering. Two workers can each build something valid and mutually incompatible when a convention is implicit. When in doubt, declare it as a convention form.\n- Contract structure: every contract carries an interface, a hierarchy, an ordering and its references (state-transfer bindings)."
+  :roles (type1) :phase p0-design
+  :in t-design-phase :section "Decisions" :status carried :v2 ("V2-SKILL-19" "V2-design_phase-2" "V2-design_phase-15" "V2-design_phase-16" "V2-parallelism-7")
+  :by inferred :source "v3 skill doc wording; folds carried rules r-skill-19 r-design-phase-2 r-design-phase-15 r-design-phase-16 r-parallelism-7")
+(rule r-design-phase-b19 :text "Record each settled choice as a decision form: what was chosen, the options rejected with their reasons, and why."
+  :roles (type1) :phase p0-design
+  :in t-design-phase :section "Decisions" :status carried :v2 ("V2-design_phase-12" "V2-design_phase-27")
+  :by inferred :source "v3 skill doc wording; folds carried rules r-design-phase-12 r-design-phase-27")
+(rule r-design-phase-b20 :text "The hypergranular rule. Each module does one operation on one kind of data, behind one congruent interface. Test every proposed module with these six litmus questions:"
+  :roles (type1) :phase p0-design
+  :in t-design-phase :section "Decisions" :status native
+  :by inferred :source "v3 skill doc wording")
+(rule r-design-phase-b21 :text "1. Category fit. Does it belong to an existing swappable category, or to a new one that at least two modules implement?\n2. Congruity. Does it have the same interface as every other implementation in its category, swappable by one line of config?\n3. Universal or domain. Is it generic infrastructure for the universal library, or domain knowledge behind a universal interface?\n4. Layer placement. Does it depend only on lower layers? A peer dependency means the boundaries are wrong.\n5. Hypergranularity. Can it be described in four words and tested with only mocks? If it does two things, split it.\n6. Contract freeze readiness. Could another team build against its interface without seeing the implementation?"
+  :roles (type1) :phase p0-design
+  :in t-design-phase :section "Decisions" :status native
+  :by inferred :source "v3 skill doc wording")
+(rule r-design-phase-b22 :text "A \"no\" means split it, or say in the spec why not."
+  :roles (type1) :phase p0-design
+  :in t-design-phase :section "Decisions" :status native
+  :by inferred :source "v3 skill doc wording")
+(rule r-design-phase-b23 :text "Stack choices are assumptions until checked. A library, a version or an API named in design is a guess until checked against the installed library. Checking is cheapest before anything freezes. Record the library and version in the contract."
+  :roles (type1) :phase p0-design
+  :in t-design-phase :section "Decisions" :status carried :v2 ("V2-design_phase-14" "V2-orchestrator-27")
+  :by inferred :source "v3 skill doc wording; folds carried rules r-design-phase-14 r-orchestrator-27")
+(rule r-design-phase-b24 :text "Multi-model QA is optional. Use it only for important, high-value or critical projects, never by default. When used, a second model reviews the suite and its findings come back to type 0 as decisions."
+  :roles (type1) :phase p0-design
+  :in t-design-phase :section "Decisions" :status carried :v2 ("V2-design_phase-57" "V2-design_phase-66")
+  :by inferred :source "v3 skill doc wording; folds carried rules r-design-phase-57 r-design-phase-66")
+(rule r-design-phase-b25 :text "Work token-efficiently. Propose changes in summary, get confirmation, then apply them in one batch."
+  :roles (type1) :phase p0-design
+  :in t-design-phase :section "Decisions" :status native
+  :by inferred :source "v3 skill doc wording")
+(rule r-design-phase-b26 :text "Do not take your own word that the suite is complete, and do not hand the job to type 0. Tick this list:"
+  :roles (type1) :phase p0-design
+  :in t-design-phase :section "Exit gate" :status carried :v2 ("V2-design_phase-60" "V2-wash-12")
+  :by inferred :source "v3 skill doc wording; folds carried rules r-design-phase-60 r-wash-12")
+(rule r-design-phase-b27 :text "- [ ] `taskdagger lint` reports no errors and no warnings.\n- [ ] `taskdagger render-docs` has run and `taskdagger render-docs --check` is clean.\n- [ ] `taskdagger cite-verify` reports every claim's quote found.\n- [ ] Every decision category above was visited and every choice has a decision form.\n- [ ] Every semantic convention is declared.\n- [ ] Every open question is either answered or recorded honestly in the intent brief.\n- [ ] A wash ran clean through the manifest's wash slot (`references/wash.md`). Every finding is addressed.\n- [ ] Type 0 has answered the specific decisions that need a human."
+  :roles (type1) :phase p0-design
+  :in t-design-phase :section "Exit gate" :status carried :v2 ("V2-design_phase-55" "V2-design_phase-56" "V2-design_phase-62" "V2-design_suite_companion-13" "V2-wash-13")
+  :by inferred :source "v3 skill doc wording; folds carried rules r-design-phase-55 r-design-phase-56 r-design-phase-62 r-design-suite-companion-13 r-wash-13")
+(rule r-design-phase-b28 :text "Bring type 0 only the specific decisions that need a human. The open sweep is a self-wash, never a question to type 0."
+  :roles (type1) :phase p0-design
+  :in t-design-phase :section "Exit gate" :status carried :v2 ("V2-design_phase-61" "V2-wash-18")
+  :by inferred :source "v3 skill doc wording; folds carried rules r-design-phase-61 r-wash-18")
+(rule r-design-phase-b29 :text "Only then go to `references/orchestrator.md`."
+  :roles (type1) :phase p0-design
+  :in t-design-phase :section "Exit gate" :status native
+  :by inferred :source "v3 skill doc wording")
+(rule r-design-phase-b30 :text "1. Read them fully, in one call.\n2. Find which parts of the suite exist. A spec alone is one part.\n3. Write the mission first, even when the spec exists. A spec that does not implement the mission is the most valuable finding this phase can make.\n4. Convert prose to `.tdg` forms. Run `taskdagger lint` and treat each diagnostic as a finding.\n5. Look for ambiguities, missing decisions, contradictions, implicit assumptions, incomplete interfaces and unhandled errors.\n6. Write the missing parts.\n7. Run the Decisions section in full, then the exit gate."
+  :roles (type1) :phase p0-design
+  :in t-design-phase :section "Validating a suite" :status carried :v2 ("V2-design_phase-65")
+  :by inferred :source "v3 skill doc wording; folds carried rules r-design-phase-65")
+(rule r-design-phase-b31 :text "A legacy `dag.json` converts with `taskdagger to-sexpr`. Validate the result the same way."
+  :roles (type1) :phase p0-design
+  :in t-design-phase :section "Validating a suite" :status native
+  :by inferred :source "v3 skill doc wording")
+(rule r-design-phase-5 :text "Suite size is a different axis from the operating modes (spec-only, validated, enforced): the modes govern how strictly assembly is enforced and have nothing to do with how many documents the suite holds. No mode and no manifest key shrinks the suite, and that is deliberate." :roles (type1) :phase p0-design :in t-design-phase :section "Suite contents" :status restored :v2 ("V2-design_phase-5") :by inferred :source "v2 skill references/design_phase.md")
+(rule r-design-phase-10 :text "When type 0 is unavailable or indifferent, the manifest's design.sources is the sourcing fallback; interpret it in context." :roles (type1) :phase p0-design :in t-design-phase :section "Elicitation" :status restored :v2 ("V2-design_phase-10") :by inferred :source "v2 skill references/design_phase.md")
+(rule r-design-phase-17 :text "Work token-efficiently: summarise, confirm, then apply in one batch; ask before a large output; regenerate a document when edits cascade." :roles (type1) :phase p0-design :in t-design-phase :section "Decisions" :status restored :v2 ("V2-design_phase-17") :by inferred :source "v2 skill references/design_phase.md")
+(rule r-design-phase-18 :text "Write the suite in order: each document is constrained by the ones before it, so a later document never introduces what an earlier one lacks." :roles (type1) :phase p0-design :in t-design-phase :section "Suite contents" :status restored :v2 ("V2-design_phase-18") :by inferred :source "v2 skill references/design_phase.md")
+(rule r-design-phase-19 :text "The mission states what the project is, the problem, its capabilities, why this architecture, its competitive and cooperative position, and its invariants." :roles (type1) :phase p0-design :in t-design-phase :section "Mission" :status restored :v2 ("V2-design_phase-19") :by inferred :source "v2 skill references/design_phase.md")
+(rule r-design-phase-21 :text "Scope every capability claim honestly (first version against eventual, guaranteed against aspirational), state capabilities as facts, and label aspirational items as such." :roles (type1) :phase p0-design :in t-design-phase :section "Mission" :status restored :v2 ("V2-design_phase-21") :by inferred :source "v2 skill references/design_phase.md")
+(rule r-design-phase-22 :text "If mission and spec conflict, question the mission first, since it may be overclaiming; then fix the spec to match the corrected mission." :roles (type1) :phase p0-design :in t-design-phase :section "Mission" :status restored :v2 ("V2-design_phase-22") :by inferred :source "v2 skill references/design_phase.md")
+(rule r-design-phase-23 :text "Write the mission as direct, confident prose: what the project is, not what it might be." :roles (type1) :phase p0-design :in t-design-phase :section "Mission" :status restored :v2 ("V2-design_phase-23") :by inferred :source "v2 skill references/design_phase.md")
+(rule r-design-phase-24 :text "The spec carries key terms first, then normative dependencies, prior art, architecture, per-component mechanism, operations, protocols, schemas, config defaults, versions, conventions, IS and IS NOT, phases and open questions." :roles (type1) :phase p0-design :in t-design-phase :section "Suite contents" :status told :v2 ("V2-design_phase-24") :enforced-by (c-lint) :by inferred :source "v2 skill references/design_phase.md")
+(rule r-design-phase-25 :text "Record open questions honestly; \"no open questions\" is never acceptable." :roles (type1) :phase p0-design :in t-design-phase :section "Exit gate" :status told :v2 ("V2-design_phase-25") :enforced-by (c-lint) :by inferred :source "v2 skill references/design_phase.md")
+(rule r-design-phase-29 :text "Specify every mechanism precisely enough that two independent implementers build compatible systems." :roles (type1) :phase p0-design :in t-design-phase :section "Suite contents" :status restored :v2 ("V2-design_phase-29") :by inferred :source "v2 skill references/design_phase.md")
+(rule r-design-phase-30 :text "Define every term before use and use it consistently." :roles (type1) :phase p0-design :in t-design-phase :section "Suite contents" :status told :v2 ("V2-design_phase-30") :enforced-by (c-lint c-lint-terms) :by inferred :source "v2 skill references/design_phase.md")
+(rule r-design-phase-31 :text "Write scenarios for common, failure, novel, performance, self-modification and unanticipated cases, each with a step trace." :roles (type1) :phase p0-design :in t-design-phase :section "Suite contents" :status told :v2 ("V2-design_phase-31") :enforced-by (c-lint c-scaffold c-stubs) :by inferred :source "v2 skill references/design_phase.md")
+(rule r-design-phase-33 :text "Write each scenario as a concrete narrative (you type this, this happens, then this) that traces a real situation step by step through the architecture, and make each one show something the alternatives cannot handle." :roles (type1) :phase p0-design :in t-design-phase :section "Suite contents" :status restored :v2 ("V2-design_phase-33") :by inferred :source "v2 skill references/design_phase.md")
+(rule r-design-phase-34 :text "Write the walkthrough as a full-depth, plain-language parallel blueprint, with the reasoning and the provenance of each decision." :roles (type1) :phase p0-design :in t-design-phase :section "Suite contents" :status restored :v2 ("V2-design_phase-34") :by inferred :source "v2 skill references/design_phase.md")
+(rule r-design-phase-35 :text "If the walkthrough cannot explain something clearly, the spec may be wrong: flag it rather than smoothing it over." :roles (type1) :phase p0-design :in t-design-phase :section "Suite contents" :status restored :v2 ("V2-design_phase-35") :by inferred :source "v2 skill references/design_phase.md")
+(rule r-design-phase-36 :text "The walkthrough defines jargon inline, uses analogies and targets a programmer outside the domain." :roles (type1) :phase p0-design :in t-design-phase :section "Suite contents" :status restored :v2 ("V2-design_phase-36") :by inferred :source "v2 skill references/design_phase.md")
+(rule r-design-phase-38 :text "A claim the tree cannot represent is a source defect: fix the source, never formalise around it." :roles (type1) :phase p0-design :in t-design-phase :section "Validating a suite" :status restored :v2 ("V2-design_phase-38" "V2-design_suite_companion-4") :by inferred :source "v2 skill references/design_phase.md")
+(rule r-design-phase-39 :text "Package the suite as one aimpack named PROJECT_vX.Y.Z.aimpack.txt, the same version in every filename; bump minor for fixes and additions, major for architectural changes." :roles (type1) :phase p0-design :in t-design-phase :section "Suite contents" :status restored :v2 ("V2-design_phase-39") :by inferred :source "v2 skill references/design_phase.md")
+(rule r-design-phase-40 :text "Suite versioning is scoped to the project's own design suite and nothing else. It is unrelated to how taskdagger itself is packaged, which uses content identity (an unchanged tree rebuilds byte-identical, with no version number); do not conflate the two or route suite versions through taskdagger's packager." :roles (type1) :phase p0-design :in t-design-phase :section "Suite contents" :status restored :v2 ("V2-design_phase-40") :by inferred :source "v2 skill references/design_phase.md")
+(rule r-design-phase-43 :text "A sub-decomposition writes an abbreviated suite; it adds scenarios and a walkthrough only when it is internally complex." :roles (type1) :phase p0-design :in t-design-phase :section "Decisions" :status restored :v2 ("V2-design_phase-43") :by inferred :source "v2 skill references/design_phase.md")
+(rule r-design-phase-47 :text "Each decomposition inventory maps into the plan: sub-contracts become tasks, axioms leaves, prior art integration tasks." :roles (type1) :phase p0-design :in t-design-phase :section "Decisions" :status told :v2 ("V2-design_phase-47") :enforced-by (c-plan) :by inferred :source "v2 skill references/design_phase.md")
+(rule r-design-phase-49 :text "Record whether decomposition runs inline or delegated; inline is the default." :roles (type1) :phase p0-design :in t-design-phase :section "Decisions" :status restored :v2 ("V2-design_phase-49") :by inferred :source "v2 skill references/design_phase.md")
+(rule r-design-phase-53 :text "After any change, check every other part for staleness; the spec rules mechanism, the mission rules intent." :roles (type1) :phase p0-design :in t-design-phase :section "Validating a suite" :status told :v2 ("V2-design_phase-53") :enforced-by (c-lint c-render) :by inferred :source "v2 skill references/design_phase.md")
+(rule r-design-phase-54 :text "Sweep for stale text in more than one pass; every fix round includes a sweep." :roles (type1) :phase p0-design :in t-design-phase :section "Validating a suite" :status restored :v2 ("V2-design_phase-54") :by inferred :source "v2 skill references/design_phase.md")
+(rule r-design-phase-58 :text "When multi-model QA is used, run two reviewers, one for internal consistency and one for physical feasibility, until their findings converge." :roles (type1) :phase p0-design :in t-design-phase :section "Decisions" :status restored :v2 ("V2-design_phase-58") :by inferred :source "v2 skill references/design_phase.md")
+(rule r-design-phase-59 :text "External review is more token-efficient than self-review in a long context: a fresh reader with the suite and nothing else costs less and sees more than the same context re-reading itself. That is the practical argument for it as much as the correctness one." :roles (type1) :phase p0-design :in t-design-phase :section "Decisions" :status restored :v2 ("V2-design_phase-59") :by inferred :source "v2 skill references/design_phase.md")
+(rule r-design-phase-64 :text "Split the spec across several files under design/ when the project is large or modular: updating one file without touching the others, and a smaller blast radius when a file is corrupted or lost, are worth the extra structure. One spec file is fine for a small, git-versioned project. Move superseded versions to design/archive/ before overwriting." :roles (type1) :phase p0-design :in t-design-phase :section "Decisions" :status restored :v2 ("V2-design_phase-64") :by inferred :source "v2 skill references/design_phase.md")
+(rule r-design-phase-82 :text "The design phase is complete when every suite part is versioned and packaged, checks are clean, QA (if used) has converged, decomposition is done, prior art is recorded with versions, the wash ran clean and type 0 confirms." :roles (type1) :phase p0-design :in t-design-phase :section "Exit gate" :status restored :v2 ("V2-design_phase-82") :by inferred :source "v2 skill references/design_phase.md")
+(rule r-design-phase-83 :text "Close the design phase with: \"The design suite is complete. Ready to move to DAG assembly?\"" :roles (type1) :phase p0-design :in t-design-phase :section "Exit gate" :status restored :v2 ("V2-design_phase-83") :by inferred :source "v2 skill references/design_phase.md")
+(rule r-design-suite-companion-2 :text "Leave no unsafe reference and no orphaned definition." :roles (type1) :phase p0-design :in t-design-phase :section "Validating a suite" :status told :v2 ("V2-design_suite_companion-2") :enforced-by (c-lint) :by inferred :source "v2 skill references/design_suite_companion.md")
+(rule r-design-suite-companion-3 :text "Order matters: mark forward references and allow no cycles." :roles (type1) :phase p0-design :in t-design-phase :section "Validating a suite" :status told :v2 ("V2-design_suite_companion-3") :enforced-by (c-lint) :by inferred :source "v2 skill references/design_suite_companion.md")
+(rule r-design-suite-companion-7 :text "One root only: the suite has one root form and everything is reached from it." :roles (type1) :phase p0-design :in t-design-phase :section "Suite contents" :status restored :v2 ("V2-design_suite_companion-7") :decision dc-redo-tree :by inferred :source "v2 skill references/design_suite_companion.md")
+(rule r-design-suite-companion-8 :text "State each dependency edge once, in the ordering." :roles (type1) :phase p0-design :in t-design-phase :section "Suite contents" :status restored :v2 ("V2-design_suite_companion-8") :decision dc-redo-tree :by inferred :source "v2 skill references/design_suite_companion.md")
+(rule r-design-suite-companion-9 :text "Glosses follow the fixed verb grammar; an ungrammatical gloss is a signal about the claim." :roles (type1) :phase p0-design :in t-design-phase :section "Suite contents" :status restored :v2 ("V2-design_suite_companion-9") :decision dc-redo-tree :by inferred :source "v2 skill references/design_suite_companion.md")
+(rule r-design-suite-companion-10 :text "Compute the integrity report with taskdagger lint; never estimate it." :roles (type1) :phase p0-design :in t-design-phase :section "Validating a suite" :status told :v2 ("V2-design_suite_companion-10") :enforced-by (c-lint) :by inferred :source "v2 skill references/design_suite_companion.md")
+(rule r-design-suite-companion-11 :text "Every walkthrough step names the spec nodes it validates; a spec node no step validates is a countable gap." :roles (type1) :phase p0-design :in t-design-phase :section "Validating a suite" :status told :v2 ("V2-design_suite_companion-11") :enforced-by (c-lint) :by inferred :source "v2 skill references/design_suite_companion.md")
+(rule t0-maybe :text "Record an undecided item as maybe or maybe-not, with what will decide it; nothing freezes on a maybe." :roles (type1) :in t-design-phase :section "Decisions" :status type0 :by type0 :source "claude.ai chat 94999792 (Spec linter for citation verification) t30, 2026-10-17" :quote "maybe we should have maybe/maybe-not")
+(rule t0-define-terms :text "Define every term and pin down every thing you name in a question to type 0." :roles (type1) :in t-design-phase :section "Elicitation" :status type0 :by type0 :source "claude.ai chat 94999792 (Spec linter for citation verification) t30, 2026-10-17" :quote "I can't make a decision on ambiguously vaguely defined name drops")
+(rule t0-targeted-research :text "Research only when a challenge or decision point gives it a target." :roles (type1) :in t-design-phase :section "Elicitation" :status type0 :by type0 :source "claude.ai chat 60b59fbb (Improving AI concept and visualizer) t49, 2026-10-17" :quote "It'd be preemptive to run research without a target")
+(rule t0-scale-to-goal :text "Every suite part is present, but its depth scales to the stated goal: a proof of concept gets a proof-of-concept plan, not a production design." :roles (type1) :in t-design-phase :section "Suite contents" :status type0 :by type0 :source "claude.ai chat 1d5ff0be (Brave accessibility tree scanning) t22-t28, 2026-11-28" :quote "I just want to see that the concept CAN work")
+(rule t0-no-grilling :text "Never put the open \"anything else?\" sweep to type 0: run it as a self-wash and bring type 0 only the specific decisions it surfaced." :roles (type1) :in t-design-phase :section "Exit gate" :status type0 :by type0 :source "session cbtdag skill packaging setup, 2026-08-02 03:02" :quote "Grilling humans in this way is just obnoxious and rude")
+(rule t0-why-in-ir :text "Every rule ships with its why and what-for; the rationale is load-bearing. The one place details can be lost is writing them into the tree." :roles (type1) :in t-design-phase :section "Mission" :status type0 :by type0 :source "claude.ai chat aad05add (Python LSP integration) 2026-10-26, via the Taskdagger Revisions artifact t44; claude.ai chat 94999792 (Spec linter for citation verification) t44.2" :quote "get the reasoning / intent in there too")
+(rule-not r-design-phase-37 :text "Write one structural companion per prose document." :v2 ("V2-design_phase-37") :decision "dc-tree-normative" :reason "One tree replaces per-document structural companions (type 0: one conceptual object)." :revisit-when "type 0 asks for it back" :by inferred :source "v2 skill references/design_phase.md")
+(rule-not r-design-suite-companion-1 :text "One companion per prose document, written after it, revalidated on change." :v2 ("V2-design_suite_companion-1") :decision "dc-tree-normative" :reason "One tree replaces per-document structural companions (type 0: one conceptual object)." :revisit-when "type 0 asks for it back" :by inferred :source "v2 skill references/design_suite_companion.md")
+(rule-not r-design-suite-companion-5 :text "Node model :cat :term :gloss :tags." :v2 ("V2-design_suite_companion-5") :decision "dc-tree-normative" :reason "Tree forms replace the companion node model." :revisit-when "type 0 asks for it back" :by inferred :source "v2 skill references/design_suite_companion.md")
+(rule-not r-design-suite-companion-6 :text "Node ids match section numbers." :v2 ("V2-design_suite_companion-6") :decision "dc-tree-normative" :reason "Ids are symbols and section numbers strings (FEATURES decision 52); ids no longer mirror section numbers." :revisit-when "type 0 asks for it back" :by inferred :source "v2 skill references/design_suite_companion.md")
+(rule t0-rsos-precedence :text "When drawing on RSOS contract theory, bundle graph wins over DSM, and DSM over FHGE, where they conflict."
+  :roles (type1)
+  :in t-design-phase :section "Decisions" :status type0
+  :by type0 :source "cbtdag session Current status review, 2026-08-31" :quote "bg > dsm > fhge if/where they conflict")

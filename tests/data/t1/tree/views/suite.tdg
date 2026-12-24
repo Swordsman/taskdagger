@@ -1,0 +1,1 @@
+(suite s :title "t" :version "1" :status draft :contains ("a.tdg") :views ((view "../pkg.md" :render features) (view "../../out.md" :render features)))

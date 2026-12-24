@@ -1,0 +1,3 @@
+(freeze c-m1 :at "2026-12-24T00:00:00Z" :by "tools/migrate_maturity.py" :content "ef8e2dc02fc3d88a8be600f826b7044680b40b289b2c84fecb9dd45224f25397" :hash "aedcf8b5673ca97f756168e5895d28368bd6887f3734a8d89a0f528924e4ddd3" :recipe 2)
+(freeze c-p :at "2026-12-24T00:00:00Z" :by "tools/migrate_maturity.py" :content "c3885f10789152f7a9c503475ba8e1e93fddaa20114ec69c70939d57a82bdf14" :hash "aedcf8b5673ca97f756168e5895d28368bd6887f3734a8d89a0f528924e4ddd3" :recipe 2)
+(freeze f-b :at "2026-12-24T00:00:00Z" :by "tools/migrate_maturity.py" :content "d889056f4b039203384b1dfb9a81cbfae2a11355faa93bae548ed56fe1bd3dc5" :hash "aedcf8b5673ca97f756168e5895d28368bd6887f3734a8d89a0f528924e4ddd3" :recipe 2)

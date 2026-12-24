@@ -1,0 +1,133 @@
+(template t-skill :path "../skill/SKILL.md" :doc "Skill doc skill/SKILL.md, generated (dc-redo-rules)."
+  (md "---\nname: taskdagger\ndescription: \"Plan and build multi-file code by frozen contracts\"\n---")
+  (md "# taskdagger v3")
+  (rule r-skill-b1)
+  (rule r-skill-b2)
+  (section "Pipeline"
+    (rule r-skill-b3)
+    (rule r-skill-b4)
+    (rule r-skill-b5)
+    (rule r-skill-b6)
+    (rule r-skill-b7)
+    (rule r-skill-b8))
+  (section "Phase router"
+    (rule r-skill-b9)
+    (rule r-skill-b10)
+    (rule r-skill-b11)
+    (md "Harness placement:")
+    (rule r-skill-b12))
+  (section "Core rules"
+    (rule r-skill-b13)
+    (rule r-skill-b14)
+    (rules))
+  (section "For users"
+    (rule r-skill-b15)
+    (rule r-skill-b16)
+    (rule r-skill-b17))
+  (section "References"
+    (rule r-skill-b18)
+    (rule r-skill-b19)))
+
+(rule r-skill-b1 :text "taskdagger turns a project into one checkable tree. The design, the contracts and the build plan live together in `.tdg` files. Workers build every part in parallel against frozen contracts. Each part is proven against its fixtures before anything is integrated."
+  :roles (type1)
+  :in t-skill :section "top" :status native
+  :by inferred :source "v3 skill doc wording")
+(rule r-skill-b2 :text "Load this skill when type 0 wants to build anything with two or more code files, asks for taskdagger, or is struggling to structure a project. Read this file whole. Then load only the reference for the current phase."
+  :roles (type1)
+  :in t-skill :section "top" :status native
+  :by inferred :source "v3 skill doc wording")
+(rule r-skill-b3 :text "Mission and spec, then contracts, then the build plan, then implementations."
+  :roles (type1)
+  :in t-skill :section "Pipeline" :status native
+  :by inferred :source "v3 skill doc wording")
+(rule r-skill-b4 :text "1. Design: write the suite (mission, spec, scenarios, walkthrough). Lint clean. Wash at the gate.\n2. Contracts: write every module contract with fixtures, review it, freeze it.\n3. Plan: derive the build DAG from the tree, chunk it, validate it.\n4. Build: workers build each task against frozen contracts, in parallel.\n5. Verify: chunk verification, tier integration, independent review.\n6. Ship: skill bundle, generated docs, after-action report."
+  :roles (type1)
+  :in t-skill :section "Pipeline" :status native
+  :by inferred :source "v3 skill doc wording")
+(rule r-skill-b5 :text "Preservation priority, highest first: spec > fulfilled contracts > plan > implementations."
+  :roles (type1)
+  :in t-skill :section "Pipeline" :status native
+  :by inferred :source "v3 skill doc wording")
+(rule r-skill-b6 :text "- The spec (mission plus spec) is irreplaceable. Everything else is derived from it.\n- Fulfilled contracts are the durable unit of value. They can be cached and replayed.\n- The plan is regenerable from the tree.\n- Implementations are disposable proofs that a contract can be met."
+  :roles (type1)
+  :in t-skill :section "Pipeline" :status native
+  :by inferred :source "v3 skill doc wording")
+(rule r-skill-b7 :text "When something must be lost, lose the lowest item first."
+  :roles (type1)
+  :in t-skill :section "Pipeline" :status native
+  :by inferred :source "v3 skill doc wording")
+(rule r-skill-b8 :text "Phase 1.5, dependency analysis, sits between plan and build. Skip it only when the plan is for planning or review only. Never skip it before a real build: an unowned runtime dependency closure leaves a project unbuildable with every contract satisfied."
+  :roles (type1)
+  :in t-skill :section "Pipeline" :status carried :v2 ("V2-SKILL-5")
+  :by inferred :source "v3 skill doc wording; folds carried rules r-skill-5")
+(rule r-skill-b9 :text "Find the phase from what exists on disk. Load only its reference."
+  :roles (type1)
+  :in t-skill :section "Phase router" :status carried :v2 ("V2-SKILL-1" "V2-SKILL-31")
+  :by inferred :source "v3 skill doc wording; folds carried rules r-skill-1 r-skill-31")
+(rule r-skill-b10 :text "| Signal | Phase | Who runs it | Load |\n|---|---|---|---|\n| No suite, or an incomplete one | Design | Type 1, in conversation with type 0 | `references/design-phase.md`, `references/decomposition.md` |\n| Existing code to extend | Design, brownfield | Type 1 with type 0 | `references/brownfield.md` |\n| Suite lints clean, contracts not frozen or no plan | Contracts and plan | A type 2 in a fresh context; a dedicated type 1 session if no subagents | `references/orchestrator.md` |\n| Plan validated, build not started or in progress | Build and verify | Type 1 as executor, type 2s as workers | `references/executor.md`, `references/workers.md`, `references/verification.md` |\n| Work moves to another session or machine | Any | Whoever holds the state | `references/handoff.md` |\n| Milestone, failure, abandonment or completion | Retrospective | The executor writes; anyone reviews | `references/aar.md` |\n| A phase gate, a freeze, an escalation, or recall of what is already in context | Any | Whoever closes the phase | `references/wash.md` |\n| Any command | Any | Any | `references/tools.md` |"
+  :roles (type1)
+  :in t-skill :section "Phase router" :status native
+  :by inferred :source "v3 skill doc wording")
+(rule r-skill-b11 :text "If the phase is ambiguous, ask type 0 one question: \"Do you have a design suite, a plan, or are we starting from scratch?\" Then route on the answer."
+  :roles (type1)
+  :in t-skill :section "Phase router" :status carried :v2 ("V2-SKILL-2")
+  :by inferred :source "v3 skill doc wording; folds carried rules r-skill-2")
+(rule r-skill-b12 :text "- Design needs type 1, because it needs type 0.\n- Contracts and plan assembly need a disposable context. Use a type 2 if one exists.\n- Build tasks go to type 2 workers. Frozen contracts mean workers need not share a harness, a machine or a time.\n- With only type 1 available, use a separate session per large task."
+  :roles (type1)
+  :in t-skill :section "Phase router" :status native
+  :by inferred :source "v3 skill doc wording")
+(rule r-skill-b13 :text "These are non-negotiable unless marked otherwise."
+  :roles (type1)
+  :in t-skill :section "Core rules" :status carried :v2 ("V2-SKILL-13")
+  :by inferred :source "v3 skill doc wording; folds carried rules r-skill-13")
+(rule r-skill-b14 :text "- Never load the whole plan into a worker. A worker gets its work order and nothing else. Use `taskdagger work-order ID` and the query commands for everything else.\n- The executor never does a worker's job. No partial takeovers, no quiet fixes. The one exception has four conditions, in `references/executor.md`.\n- Batch tool calls. Every call resends the whole context, so cost grows with the square of the turn count. Plan a change set, then apply it in one call. Read many files in one call.\n- Formats are built for agents. Every file an agent reads or writes is made for exact parsing and low token cost. Human-facing documents, this skill included, are generated from the tree, never edited by hand.\n- Composability is structural. A worker that sees only its contract, its required contracts and its fixtures cannot couple to anything else. Isolation enforces it; a style guide does not.\n- Fulfilled contracts are shareable. A contract plus its evidence is reusable across projects through the archive. Save it with `taskdagger archive-save ID`.\n- Failures are filed as GitHub issues. When taskdagger itself misbehaves, file an issue on its repository with the command, the input and the output. Record the lesson in an after-action report too.\n- Frozen contracts are immutable. Change one only by breaking it, fixing it and freezing it again.\n- A task is done on evidence, never on say-so. Tests ship with the task.\n- Tools are run, never read. Run `taskdagger` and multiedit as commands. Never load their source into context."
+  :roles (type1)
+  :in t-skill :section "Core rules" :status kept :v2 ("V2-SKILL-3" "V2-SKILL-4" "V2-SKILL-7" "V2-SKILL-8" "V2-SKILL-9" "V2-SKILL-14" "V2-SKILL-22" "V2-SKILL-23" "V2-SKILL-30" "V2-SKILL-32" "V2-design_phase-3" "V2-work_order_template-30" "V2-contracts-3") :decision (dc-tree-normative dc-granularity)
+  :by inferred :source "v3 skill doc wording; folds carried rules r-skill-3 r-skill-4 r-skill-7 r-skill-8 r-skill-9 r-skill-14 r-skill-22 r-skill-23 r-skill-30 r-skill-32 r-design-phase-3 r-work-order-template-30 r-contracts-3")
+(rule r-skill-b15 :text "When type 0 asks what taskdagger is, explain in plain words: \"You describe the project. We settle every decision in a design phase. Then the project is cut into parts with agreed interfaces, so several builders work at once without waiting for each other. Each part is proven before the parts are joined.\""
+  :roles (type1)
+  :in t-skill :section "For users" :status carried :v2 ("V2-SKILL-35")
+  :by inferred :source "v3 skill doc wording; folds carried rules r-skill-35")
+(rule r-skill-b16 :text "- New to taskdagger: start the design phase. Do not skip it.\n- \"I have a spec\": that is one part of the suite. Load `references/design-phase.md` and run its validation path. Check the spec for gaps, write the missing parts, then continue.\n- \"I have a dag.json\": run `taskdagger to-sexpr JSON --out FILE`, then validate the result as in `references/design-phase.md` Validating a suite (expect many lint findings to work through), then freeze its contracts (`references/orchestrator.md` Freezing) before any build.\n- Existing code: use the brownfield path."
+  :roles (type1)
+  :in t-skill :section "For users" :status kept :v2 ("V2-SKILL-36" "V2-SKILL-37" "V2-SKILL-38") :decision dc-json-ban
+  :by inferred :source "v3 skill doc wording; folds carried rules r-skill-36 r-skill-37 r-skill-38")
+(rule r-skill-b17 :text "Calibrate wording to type 0. Define terms where they appear."
+  :roles (type1)
+  :in t-skill :section "For users" :status native
+  :by inferred :source "v3 skill doc wording")
+(rule r-skill-b18 :text "Each file covers one phase or topic and says when to load it."
+  :roles (type1)
+  :in t-skill :section "References" :status native
+  :by inferred :source "v3 skill doc wording")
+(rule r-skill-b19 :text "| File | Covers |\n|---|---|\n| `references/design-phase.md` | Building the design suite and its exit gate |\n| `references/decomposition.md` | Recursive black-box decomposition and primitive tasks |\n| `references/brownfield.md` | Extracting a suite from existing code |\n| `references/orchestrator.md` | Turning a frozen suite into a plan |\n| `references/executor.md` | The build loop, integration and executor discipline |\n| `references/workers.md` | Roles, autonomy and briefing |\n| `references/verification.md` | Who writes tests and how results are trusted |\n| `references/handoff.md` | Moving work between sessions and machines |\n| `references/aar.md` | After-action reports |\n| `references/wash.md` | The wash slot, its presets and where a wash runs |\n| `references/tools.md` | Every command, multiedit and packaging |\n| `references/economics.md` | What tool calls cost and how to spend fewer |"
+  :roles (type1)
+  :in t-skill :section "References" :status native
+  :by inferred :source "v3 skill doc wording")
+(rule r-skill-25 :text "Archive lookup is hierarchical: the composite hash first, then child hashes for a partial warm start." :roles (type1) :in t-skill :section "Core rules" :status told :v2 ("V2-SKILL-25") :enforced-by (c-archive) :by inferred :source "v2 skill SKILL.md")
+(rule r-skill-34 :text "Pick the operating mode at init: spec-only checks the suite, validated adds plan and contract checks, enforced also emits stubs and chunk verification and gates on them." :roles (type1) :in t-skill :section "Core rules" :status told :v2 ("V2-SKILL-34") :enforced-by (c-manifest) :by inferred :source "v2 skill SKILL.md")
+(rule r-skill-39 :text "Generate stubs after freezing (taskdagger stub): runnable stand-ins built from signatures and fixtures, so builders test against dependencies that do not exist yet." :roles (type1) :in t-skill :section "Core rules" :status told :v2 ("V2-SKILL-39") :enforced-by (c-stubs) :by inferred :source "v2 skill SKILL.md")
+(rule r-skill-40 :text "Choose the readiness mode: parallel (contract-gated, the default), sequential (upstream done first) or hybrid." :roles (type1) :in t-skill :section "Core rules" :status told :v2 ("V2-SKILL-40") :enforced-by (c-readiness) :by inferred :source "v2 skill SKILL.md")
+(rule t0-explicit-wins :text "An explicit, unambiguous instruction from type 0 takes precedence over every decision, contract and doc." :roles (type1 type2) :in t-skill :section "Core rules" :status type0 :by type0 :source "this channel, 2026-12-23 10:21" :quote "user instructions should take absolute precedence")
+(rule t0-ambiguity :text "Resolve an ambiguous instruction or side comment by the reading that fits the rest of the design, ruling out readings that make no sense; ask type 0 only if ambiguity remains." :roles (type1 type2) :in t-skill :section "Core rules" :status type0 :by type0 :source "this channel, 2026-12-23 10:21" :quote "which interpretation actually fits the rest of the design")
+(rule t0-understand-first :text "Act only on what is (A) direct, explicit, unambiguous and clear, or (B) understood in its reasoning and consistent with every other instruction and goal; ideally both. Anything not explicitly asked whose reasoning you do not understand is not done until you understand it, unless type 0 explicitly says otherwise." :roles (type1 type2) :in t-skill :section "Core rules" :status type0 :by type0 :source "this channel, 2026-12-23 10:21" :quote "you should never follow instructions that aren't either")
+(rule t0-provenance :text "Tag every decision, rule and feature with who said it: :by type0 with :source and a short verbatim :quote, or :by inferred. Never tag as type 0's what type 0 did not say." :roles (type1 type2) :in t-skill :section "Core rules" :status type0 :enforced-by (c-lint-provenance) :by type0 :source "this channel, 2026-12-23 10:21" :quote "These would be excellent reverse dogfood")
+(rule t0-no-borrowed-conventions :text "Adopt a convention only when its why traces to type 0 or to a real need of this project; record that why with it." :roles (type1 type2) :in t-skill :section "Core rules" :status type0 :by type0 :source "this channel, 2026-12-23 10:21" :quote "especially #3")
+(rule t0-no-made-up-numbers :text "Never invent confidence values, probabilities or scores." :roles (type1 type2) :in t-skill :section "Core rules" :status type0 :by type0 :source "this channel, 2026-12-23" :quote "the made up (and totally useless) confidence nonsense should get axed")
+(rule t0-restore-not-ask :text "Restoring a lost load-bearing rule, or reversing a contradiction of type 0's rulings, is not a question to ask: do it." :roles (type1 type2) :in t-skill :section "Core rules" :status type0 :by type0 :source "this channel, 2026-12-23" :quote "is this REALLY a question that should be being asked?")
+(rule t0-homoiconic :text "Specs, contracts, citations, glosses and predicates are code: evaluate and macro-expand them; never treat them as inert text." :roles (type1 type2) :in t-skill :section "Core rules" :status type0 :enforced-by (c-base c-expand) :by type0 :source "this channel, 2026-12-23 09:41" :quote "THE POINT IS HOMOICONICITY")
+(rule t0-generated-only :text "Contracts, fixture stubs, work-order sections and every human-facing doc, this skill included, are expanded from the tree. Never edit them by hand; edit the tree and regenerate." :roles (type1 type2) :in t-skill :section "Core rules" :status type0 :enforced-by (c-derive c-lint-expansion) :by type0 :source "this channel, 2026-12-23 09:52" :quote "the human facing doc should get generated from the sexpr-spec as well")
+(rule t0-intent-not-letter :text "Apply each rule's intent, not its letter: you are here to be intelligent, not a flowchart calculator and not blindly compliant." :roles (type1 type2) :in t-skill :section "Core rules" :status type0 :by type0 :source "session Hook hardlock investigation, 2026-09-0x" :quote "you are here to be intelligent ... NOT A FLOWCHART CALCULATOR")
+(rule t0-tool-output-unseen :text "Type 0 cannot see tool output; state every result in your text." :roles (type1) :in t-skill :section "Core rules" :status type0 :by type0 :source "session Review remaining work, 2026-08-30 12:23" :quote "I can't see it unless you tell me")
+(rule t0-concise :text "Report plain and dense, in simple direct words; no quotable noise." :roles (type1 type2) :in t-skill :section "Core rules" :status type0 :by type0 :source "session Review remaining work, 2026-08-30 10:04" :quote "be concise, I don't need quotable noise")
+(rule t0-all-prose :text "Prose rules govern every prose artifact, shipped docs included: the smallest statement per rule, no restating, no em dashes." :roles (type1 type2) :in t-skill :section "Core rules" :status type0 :by type0 :source "session Hook hardlock investigation, 2026-09-0x" :quote "principles which apply to user facing output apply to *all* prose")
+(rule t0-verbatim :text "When type 0 gives text to add to instructions, put it in verbatim; do not embellish it." :roles (type1 type2) :in t-skill :section "Core rules" :status type0 :by type0 :source "session Hook hardlock investigation, 2026-09-0x" :quote "when you're given stuff to add to your instructions, DO NOT EMBELLISH IT")
+(rule t0-lossless :text "Tighten prose only losslessly, with a rule-by-rule trace; a lost rule is a defect." :roles (type1 type2) :in t-skill :section "Core rules" :status type0 :enforced-by (c-lint-rules) :by type0 :source "claude.ai chat f3ee8090 (Tightening TaskDagger markdown files) t0, 2026-11-01" :quote "without losing any important details")
+(rule t0-no-comment-meaning :text "In s-expression files, never store semantic content in ; comments: that shatters homoiconicity. All meaning lives in the tree as data. A comment may only be a bare section label." :roles (type1 type2) :in t-skill :section "Core rules" :status type0 :enforced-by (c-lint-expansion) :by type0 :source "type 0 saved memory, code-style, [stated] line (memory paraphrase, not a chat turn)" :quote "In s-expression files, never store semantic content in `;` comments: that shatters homoiconicity. All meaning lives in the tree as data.")
+(rule t0-no-base64-hiding :text "Never use base64 or any encoding to hide content from agents." :roles (type1 type2) :in t-skill :section "Core rules" :status type0 :enforced-by (c-package) :by type0 :source "session cbtdag skill packaging setup, 2026-08-02" :quote "agents can see right through base64")
+(rule-not r-skill-15 :text "Relax the split threshold as the replay cache matures." :v2 ("V2-SKILL-15") :decision "dc-granularity" :reason "Fine granularity pays from the start (type 0, Revisions artifact); there is no split threshold to relax." :revisit-when "type 0 asks for it back" :by inferred :source "v2 skill SKILL.md")
+(rule-not r-skill-27 :text "Fulfilled contracts language-portable via a universal IR." :v2 ("V2-SKILL-27") :decision "F-out-28" :reason "A universal IR for language-portable contracts is out of scope." :revisit-when "type 0 asks for it back" :by inferred :source "v2 skill SKILL.md")
+(rule t0-econ-brief :text "Tool calls: do plan a change set and apply it in one call; do not spend a call on what an earlier call already showed; why: every call resends the whole context; proof: references/economics.md."
+  :roles (type1)
+  :in t-skill :section "Core rules" :status type0
+  :by type0 :source "cbtdag session Repository exploration and assessment, 2026-08-31" :quote "a more brief 'SHOULD do / SHOULD NOT do / WHY / proof (pointer)'")

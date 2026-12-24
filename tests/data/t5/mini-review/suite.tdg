@@ -1,0 +1,6 @@
+(suite mini
+  :title "Mini t5 suite"
+  :version "1"
+  :status draft
+  :contains ("spec.tdg" "contracts.tdg")
+  :records (records :dir "records"))

@@ -1,0 +1,4 @@
+(project mc-p (c-m))
+(tier c-m (f-a f-b))
+(leaf f-a "tests/test_f_a.py" "src/f_a.hy")
+(leaf f-b "tests/test_f_b.py" "src/f_b.hy")

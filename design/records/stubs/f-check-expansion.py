@@ -1,0 +1,7 @@
+# taskdagger stub for f-check-expansion signature-hash 7ebc73ec4107e1aa
+def check_tmp(*, root=None, mutate=None, generators=None):
+    args = {'root': root, 'mutate': mutate, 'generators': generators}
+    for inp, out in [({'root': 'tests/data/t2/expand', 'mutate': None, 'generators': None}, []), ({'root': 'tests/data/t2/expand', 'mutate': ['edit', 'gen/m.tdg'], 'generators': None}, [['Diagnostic', 'code', 'L601', 'severity', 'error', 'subject', 'gen/m.tdg']]), ({'root': 'tests/data/t2/expand', 'mutate': ['delete', 'gen/m.tdg'], 'generators': None}, [['Diagnostic', 'code', 'L602', 'severity', 'error', 'subject', 'gen/m.tdg']]), ({'root': 'tests/data/t2/expand', 'mutate': ['add', 'gen/x.tdg'], 'generators': None}, [['Diagnostic', 'code', 'L603', 'severity', 'error', 'subject', 'gen/x.tdg']]), ({'root': 'tests/data/t2/expand', 'mutate': ['edit', 'wo/f-a.md'], 'generators': None}, [['Diagnostic', 'code', 'L601', 'severity', 'error', 'subject', 'wo/f-a.md']]), ({'root': 'tests/data/t2/expand', 'mutate': ['edit', 'gen/stubs/f-a.py'], 'generators': None}, [['Diagnostic', 'code', 'L601', 'severity', 'error', 'subject', 'gen/stubs/f-a.py']]), ({'root': 'tests/data/t2/expand', 'mutate': ['add', 'wo/x.md'], 'generators': False}, [['Diagnostic', 'code', 'L603', 'severity', 'error', 'subject', 'gen/stubs/f-a.py']]), ({'root': 'tests/data/t2/expand-record', 'mutate': None, 'generators': None}, [])]:
+        if args == inp:
+            return out
+    raise NotImplementedError('f-check-expansion: no fixture matches these arguments')

@@ -1,0 +1,94 @@
+(contract c-p
+  :level project
+  :hierarchy (contains t0 tz)
+  :ordering (sequence t0 tz))
+
+(contract t0
+  :level module
+  :hierarchy (contains c-a c-b c-c i-t0)
+  :ordering (sequence c-a (par c-b c-c) i-t0))
+
+(contract tz
+  :level module
+  :hierarchy (contains c-d i-tz)
+  :ordering (sequence c-d i-tz))
+
+(contract c-a :level function :for (t1)
+  :review (review :by "type 0" :at "2026-12-22")
+  :interface (interface
+               :description "Finds a cycle."
+               :signature "c-a-signature find-cycle(nodes, edges) -> list|None" :side-effects (none)
+               :entry "taskdagger.graph:find-cycle")
+  :fixtures ((fixture "acyclic" :input (:nodes ("a" "b") :edges (("a" "b"))) :expected-output nil) (fixture "nodes not a list"
+                                                                                                     :input (:nodes 5
+                                                                                                              :edges ())
+                                                                                                     :expected-error TypeError))
+  :task (task :kind build :test-path "tests/test_c_a.py" :artifacts ("src/c_a.hy")))
+
+(contract c-b
+  :level function
+  :for (t1)
+  :interface (interface
+               :description "Reachable nodes."
+               :signature "reachable(nodes, edges, start) -> list"
+               :entry "taskdagger.graph:reachable")
+  :fixtures ((fixture "one hop" :input (:nodes ("a" "b") :edges (("a" "b")) :start "a") :expected-output ("b")) (fixture "nodes not a list"
+                                                                                                                  :input (:nodes 5
+                                                                                                                           :edges ()
+                                                                                                                           :start "a")
+                                                                                                                  :expected-error TypeError))
+  :task (task
+          :kind build
+          :test-path "tests/test_c_b.py"
+          :artifacts ("src/c_b.hy")
+          :readiness sequential))
+
+(contract c-c
+  :level function
+  :for (t1)
+  :interface (interface
+               :description "Short hash."
+               :signature "short-hash(full) -> str"
+               :entry "taskdagger.hashing:short-hash")
+  :fixtures ((fixture "prefix" :input (:full "0000000000000000000000000000000000000000000000000000000000000000") :expected-output "0000000000000000") (fixture "not hex"
+                                                                                                                                                        :input (:full "zz")
+                                                                                                                                                        :expected-error ValueError))
+  :task (task
+          :kind build
+          :test-path "tests/test_c_c.py"
+          :artifacts ("src/c_c.hy")
+          :readiness sequential))
+
+(contract i-t0
+  :level function
+  :for (t1)
+  :interface (interface :description "Integration of t0.")
+  :task (task :kind integration :test-path "tests/test_i_t0.py" :artifacts ("src/i_t0.hy")))
+
+(contract c-d
+  :level function
+  :for (t1)
+  :interface (interface
+               :description "Topological order."
+               :signature "topo-order(nodes, edges) -> dict"
+               :entry "taskdagger.graph:topo-order")
+  :fixtures ((fixture "two" :input (:nodes ("a" "b") :edges (("a" "b"))) :expected-output (:cycle nil :order ("a" "b"))) (fixture "nodes not a list"
+                                                                                                                           :input (:nodes 5
+                                                                                                                                    :edges ())
+                                                                                                                           :expected-error TypeError))
+  :task (task
+          :kind build
+          :test-path "tests/test_c_d.py"
+          :artifacts ("src/c_d.hy")
+          :readiness sequential))
+
+(contract i-tz
+  :level function
+  :for (t1)
+  :interface (interface :description "Integration of tz.")
+  :task (task :kind integration :test-path "tests/test_i_tz.py" :artifacts ("src/i_tz.hy")))
+(contract c-e :level function :for (t1)
+  :interface (interface :description "Levels." :signature "levels(nodes, edges) -> dict" :entry "taskdagger.graph:levels")
+  :fixtures ((fixture "one" :input (:nodes ("a") :edges ()) :expected-output (:levels (:a 0) :unplaced ()))
+             (fixture "nodes not a list" :input (:nodes 5 :edges ()) :expected-error TypeError))
+  :task (task :kind build :test-path "tests/test_c_e.py" :artifacts ("src/c_e.hy") :readiness sequential))

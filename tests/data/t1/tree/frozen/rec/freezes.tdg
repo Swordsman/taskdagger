@@ -1,0 +1,2 @@
+(freeze f-a :recipe 2 :hash "h1" :content "c1" :at "2026-12-24T00:00:00Z" :by "cli")
+(freeze f-b :recipe 2 :hash "h2" :broken "spec error" :at "2026-12-24T00:00:00Z" :by "cli")

@@ -1,0 +1,7 @@
+# taskdagger stub for f-doc-lint signature-hash 9b96fe32b4dd882e
+def doc_lint(*, path=None, headings=None, budget=None):
+    args = {'path': path, 'headings': headings, 'budget': budget}
+    for inp, out in [({'path': 'tests/data/t5/docs/clean.md', 'headings': ['Intro'], 'budget': 100}, []), ({'path': 'tests/data/t5/docs/no-exit.md', 'headings': ['Exit gate'], 'budget': 1800}, [['Diagnostic', 'code', 'DL001', 'severity', 'error', 'subject', 'Exit gate']]), ({'path': 'tests/data/t5/docs/dangling.md', 'headings': [], 'budget': 1000}, [['Diagnostic', 'code', 'DL002', 'severity', 'error', 'subject', 'references/absent.md']]), ({'path': 'tests/data/t5/docs/reserved.md', 'headings': [], 'budget': 1000}, [['Diagnostic', 'code', 'DL003', 'severity', 'error', 'subject', 'chl']]), ({'path': 'tests/data/t5/docs/long.md', 'headings': [], 'budget': 10}, [['Diagnostic', 'code', 'DL004', 'severity', 'error', 'subject', 'tests/data/t5/docs/long.md']]), ({'path': 'tests/data/t5/docs/dup-line.md', 'headings': [], 'budget': 1500}, [['Diagnostic', 'code', 'DL005', 'severity', 'error', 'subject', 'tests/data/t5/docs/dup-line.md:3']]), ({'path': 'tests/data/t5/docs/unclosed-fence.md', 'headings': [], 'budget': 1500}, [['Diagnostic', 'code', 'DL006', 'severity', 'error', 'subject', 'tests/data/t5/docs/unclosed-fence.md']])]:
+        if args == inp:
+            return out
+    raise NotImplementedError('f-doc-lint: no fixture matches these arguments')

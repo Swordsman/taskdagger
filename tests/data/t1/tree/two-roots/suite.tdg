@@ -1,0 +1,2 @@
+(suite s :title "t" :version "1" :status draft)
+(suite s2 :title "t" :version "1" :status draft)

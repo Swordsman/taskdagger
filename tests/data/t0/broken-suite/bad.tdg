@@ -1,0 +1,2 @@
+(contract bad :level module
+  :interface (interface :description "never closed")

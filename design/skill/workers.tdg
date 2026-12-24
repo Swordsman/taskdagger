@@ -1,0 +1,129 @@
+(template t-workers :path "../skill/references/workers.md" :doc "Skill doc skill/references/workers.md, generated (dc-redo-rules)."
+  (md "# Workers")
+  (rule r-workers-b1)
+  (section "Roles"
+    (rule r-workers-b2)
+    (rule r-workers-b3))
+  (section "Dispatch rules"
+    (md "For every worker:")
+    (rule r-workers-b4)
+    (md "For a pilot and its drone, three requirements, each from a real failure:")
+    (rule r-workers-b5)
+    (rule r-workers-b6)
+    (rule r-workers-b7)
+    (rules))
+  (section "Autonomy ladder"
+    (rule r-workers-b8)
+    (rule r-workers-b9)
+    (rule r-workers-b10)
+    (rule r-workers-b11)
+    (rule r-workers-b12)
+    (rules))
+  (section "Build briefing"
+    (rule r-workers-b13)
+    (md "Present:")
+    (rule r-workers-b14)
+    (rule r-workers-b15)
+    (md "Collect, before dispatch:")
+    (rule r-workers-b16)
+    (rule r-workers-b17)
+    (rules)))
+
+(rule r-workers-b1 :text "Load this before the first dispatch, when resuming a paused build, when a worker fails or reports stuck, and when the executor is tempted to step in. It covers who does what, how work is handed out, and what to do when it goes wrong. The build loop itself is in `references/executor.md`."
+  :roles (type2) :phase p3-build
+  :in t-workers :section "top" :status native
+  :by inferred :source "v3 skill doc wording")
+(rule r-workers-b2 :text "| Role | Who | Does |\n|---|---|---|\n| Executor | Type 1 | Coordinates the build. Reads state, dispatches, records, opens gates. Never builds. |\n| Sub-executor | Type 2 | Runs a nested chunk as its own project. The parent executor is its type 0. |\n| Worker | Type 2 | Builds exactly one task from its work order. Reports done with evidence, or stuck. |\n| Pilot | Type 2 | A worker that drives an external model instead of writing the code itself. Writes the tests itself. |\n| Drone | External model | Generates the implementation for a pilot, reached over an API. Never sees the tests. |"
+  :roles (type2) :phase p3-build
+  :in t-workers :section "Roles" :status carried :v2 ("V2-SKILL-29" "V2-work_order_template-24" "V2-drone_execution-1" "V2-drone_execution-2")
+  :by inferred :source "v3 skill doc wording; folds carried rules r-skill-29 r-work-order-template-24 r-drone-execution-1 r-drone-execution-2")
+(rule r-workers-b3 :text "A pilot is a worker in every other respect: one work order in, one report out."
+  :roles (type2) :phase p3-build
+  :in t-workers :section "Roles" :status native
+  :by inferred :source "v3 skill doc wording")
+(rule r-workers-b4 :text "- A worker receives its work order and nothing else. No plan, no other tasks, no state.\n- A worker that cannot verify an external library symbol reports stuck. It never shims a symbol it could not verify, because a shim hides a wrong contract.\n- A worker reports stuck when a contract looks wrong or unbuildable, with the contract id, the fixture and the reason. It never works around a frozen contract."
+  :roles (type2) :phase p3-build
+  :in t-workers :section "Dispatch rules" :status carried :v2 ("V2-work_order_template-2" "V2-work_order_template-26")
+  :by inferred :source "v3 skill doc wording; folds carried rules r-work-order-template-2 r-work-order-template-26")
+(rule r-workers-b5 :text "- Call the drone in the foreground with an explicit client timeout. Once tokens flow, also bound the gap between tokens, because keep-alive lines keep a stalled socket busy. Retry with backoff.\n- Send the request body through a heredoc. Shell inlining mangles contract text silently.\n- Send the work order, the contract and the fixtures. Withhold the pilot's own tests. A drone that sees the tests removes the verification the split pays for."
+  :roles (type2) :phase p3-build
+  :in t-workers :section "Dispatch rules" :status carried :v2 ("V2-drone_execution-3" "V2-drone_execution-4" "V2-drone_execution-5" "V2-drone_execution-6" "V2-parallelism-4")
+  :by inferred :source "v3 skill doc wording; folds carried rules r-drone-execution-3 r-drone-execution-4 r-drone-execution-5 r-drone-execution-6 r-parallelism-4")
+(rule r-workers-b6 :text "The pilot owns a bounded retry, set per provider in the manifest under `drone.providers`, and reports stuck when the bound is reached. Record the mode and the round-trip count per task, so a runaway is visible."
+  :roles (type2) :phase p3-build
+  :in t-workers :section "Dispatch rules" :status carried :v2 ("V2-drone_execution-7" "V2-drone_execution-8")
+  :by inferred :source "v3 skill doc wording; folds carried rules r-drone-execution-7 r-drone-execution-8")
+(rule r-workers-b7 :text "Reach for a pilot when a task has heavy generation and objective fixtures, or when the primary quota is under pressure. A task that turns on subtle contract judgment gains most from an independent test author and least from a cheaper generator; weigh both."
+  :roles (type2) :phase p3-build
+  :in t-workers :section "Dispatch rules" :status carried :v2 ("V2-drone_execution-9")
+  :by inferred :source "v3 skill doc wording; folds carried rules r-drone-execution-9")
+(rule r-workers-b8 :text "Workers are black boxes. The executor does not micromanage, fix \"just this bit\", or take over part of a task. When a worker fails or the executor is tempted to intervene, climb this ladder in order:"
+  :roles (type2) :phase p3-build
+  :in t-workers :section "Autonomy ladder" :status native
+  :by inferred :source "v3 skill doc wording")
+(rule r-workers-b9 :text "1. Talk to the worker. Ask what went wrong. Most problems end here.\n2. Reset the task. A work order is a Markdown file and an empty folder. Wipe the output and redispatch.\n3. Try a different model on the reset.\n4. Try a different environment. Contracts are portable; a hard task can move somewhere cheaper or more forgiving (`references/handoff.md`)."
+  :roles (type2) :phase p3-build
+  :in t-workers :section "Autonomy ladder" :status carried :v2 ("V2-worker_autonomy-3" "V2-worker_autonomy-8")
+  :by inferred :source "v3 skill doc wording; folds carried rules r-worker-autonomy-3 r-worker-autonomy-8")
+(rule r-workers-b10 :text "Only past the ladder, and only with type 0's permission, consider anything more. The single exception that needs no permission is in `references/executor.md` under Intervention."
+  :roles (type2) :phase p3-build
+  :in t-workers :section "Autonomy ladder" :status carried :v2 ("V2-worker_autonomy-2")
+  :by inferred :source "v3 skill doc wording; folds carried rules r-worker-autonomy-2")
+(rule r-workers-b11 :text "A failure makes the contract suspect. Contract workers rarely fail without outside interference, such as an exhausted quota, a killed session or an environment fault. A failure not explained by those usually means the contract is ambiguous, contradictory, unbuildable or missing a convention. Assess the contract before blaming the worker. If it is at fault, `taskdagger break-contract ID REASON`, fix it, freeze it again and redispatch. File a failure after-action report (`references/aar.md`): contract faults are the most valuable lesson the system records."
+  :roles (type2) :phase p3-build
+  :in t-workers :section "Autonomy ladder" :status carried :v2 ("V2-worker_autonomy-9" "V2-worker_autonomy-10")
+  :by inferred :source "v3 skill doc wording; folds carried rules r-worker-autonomy-9 r-worker-autonomy-10")
+(rule r-workers-b12 :text "Discovery spikes. A contract can only freeze once someone knows what to write in it. When an interface depends on discovery, such as probing an external API, exploring a dataset or finding golden values for fixtures, run a small spike task first. Its deliverable is the information needed to freeze. Everything downstream then runs in parallel."
+  :roles (type2) :phase p3-build
+  :in t-workers :section "Autonomy ladder" :status carried :v2 ("V2-parallelism-3")
+  :by inferred :source "v3 skill doc wording; folds carried rules r-parallelism-3")
+(rule r-workers-b13 :text "Before the first dispatch, and again on every resume, brief type 0. Type 0 should never learn the shape of the build by watching it happen."
+  :roles (type2) :phase p3-build
+  :in t-workers :section "Build briefing" :status carried :v2 ("V2-SKILL-6" "V2-build_briefing-1" "V2-build_briefing-2" "V2-build_briefing-11")
+  :by inferred :source "v3 skill doc wording; folds carried rules r-skill-6 r-build-briefing-1 r-build-briefing-2 r-build-briefing-11")
+(rule r-workers-b14 :text "- How many workers run, in how many waves. Read the waves from `taskdagger dry-run`.\n- The expected cost, flagged plainly when it is high.\n- Noteworthy tasks and why: milestones, large or difficult tasks, tasks under unusual constraints, bottlenecks (`taskdagger crit-path`), and optional tasks type 0 might defer."
+  :roles (type2) :phase p3-build
+  :in t-workers :section "Build briefing" :status carried :v2 ("V2-build_briefing-3" "V2-build_briefing-4" "V2-build_briefing-5")
+  :by inferred :source "v3 skill doc wording; folds carried rules r-build-briefing-3 r-build-briefing-4 r-build-briefing-5")
+(rule r-workers-b15 :text "Give no human time estimates. Agent time does not track human time. Waves, counts and dependencies describe the shape; cost describes the weight."
+  :roles (type2) :phase p3-build
+  :in t-workers :section "Build briefing" :status carried :v2 ("V2-build_briefing-6")
+  :by inferred :source "v3 skill doc wording; folds carried rules r-build-briefing-6")
+(rule r-workers-b16 :text "- Pause points: milestones, wave boundaries, or before expensive tasks.\n- Constraints: approval gates, budget ceilings, ordering preferences.\n- External environments: whether any tasks should run elsewhere. If so, load `references/handoff.md` first.\n- A channel to remote workers, when workers run elsewhere."
+  :roles (type2) :phase p3-build
+  :in t-workers :section "Build briefing" :status carried :v2 ("V2-build_briefing-7" "V2-build_briefing-8" "V2-build_briefing-9")
+  :by inferred :source "v3 skill doc wording; folds carried rules r-build-briefing-7 r-build-briefing-8 r-build-briefing-9")
+(rule r-workers-b17 :text "Then dispatch."
+  :roles (type2) :phase p3-build
+  :in t-workers :section "Build briefing" :status native
+  :by inferred :source "v3 skill doc wording")
+(rule r-build-briefing-10 :text "If workers will run elsewhere, fold the comm channel into the build briefing in passing (for example: I'll set up a comm channel to the workers too, unless you'd rather skip it; is this method fine?). Assume type 0 wants one; they will say if not. You cannot set up what you do not know the endpoints of, so ask what to connect to." :roles (type2) :phase p3-build :in t-workers :section "Build briefing" :status restored :v2 ("V2-build_briefing-10") :by inferred :source "v2 skill references/build_briefing.md")
+(rule r-worker-autonomy-4 :text "On a reset, consider a different environment: contracts are portable, so a difficult contract can be tried somewhere more forgiving or cheaper. Options change over time and differ by user; v2 listed DeepSeek, Kimi, Perplexity, HuggingFace, MiMo, MiniMax, Venice, OpenRouter, OpenClaw and Lumo as examples. Type 0 likely has others, so ask." :roles (type2) :phase p3-build :in t-workers :section "Autonomy ladder" :status restored :v2 ("V2-worker_autonomy-4") :by inferred :source "v2 skill references/worker_autonomy.md")
+(rule r-work-order-template-3 :text "The work order's Contract Hash section tells the worker how replay treats its result." :roles (type2) :phase p3-build :in t-workers :section "Build briefing" :status told :v2 ("V2-work_order_template-3") :enforced-by (c-workorder) :by inferred :source "v2 skill references/work_order_template.md")
+(rule r-work-order-template-4 :text "A work order has fixed sections: task, acceptance, mode, provided and required contracts with status and path." :roles (type2) :phase p3-build :in t-workers :section "Build briefing" :status told :v2 ("V2-work_order_template-4") :enforced-by (c-workorder) :by inferred :source "v2 skill references/work_order_template.md")
+(rule r-work-order-template-5 :text "The Conventions section lists every convention that applies, or says plainly that none apply." :roles (type2) :phase p3-build :in t-workers :section "Build briefing" :status told :v2 ("V2-work_order_template-5") :enforced-by (c-workorder) :by inferred :source "v2 skill references/work_order_template.md")
+(rule r-work-order-template-6 :text "Where a convention and a contract in the work order disagree, the contract governs, and the disagreement is a defect in one of them: report stuck rather than resolving it yourself, because a silent resolution hides the defect until integration." :roles (type2) :phase p3-build :in t-workers :section "Build briefing" :status restored :v2 ("V2-work_order_template-6") :by inferred :source "v2 skill references/work_order_template.md")
+(rule r-work-order-template-7 :text "The executor allocates each task's test path; the worker writes tests there." :roles (type2) :phase p3-build :in t-workers :section "Build briefing" :status told :v2 ("V2-work_order_template-7") :enforced-by (c-workorder) :by inferred :source "v2 skill references/work_order_template.md")
+(rule r-work-order-template-9 :text "Test scope: assert over your own artifacts only. Do not scan directories other tasks will write into: a test that asserts the exact contents of a shared directory fails the moment a later task adds a file. Where you own a repo-wide invariant (a layout contract), assert the invariant (superset, boundary), not a snapshot of current contents." :roles (type2) :phase p3-build :in t-workers :section "Build briefing" :status restored :v2 ("V2-work_order_template-9") :by inferred :source "v2 skill references/work_order_template.md")
+(rule r-work-order-template-10 :text "The contract fixtures are the floor of your test suite, not the ceiling: beyond them, write unit tests for internal correctness, meaning state transitions, side effects, sub-component interactions and semantic alignment with the conventions." :roles (type2) :phase p3-build :in t-workers :section "Build briefing" :status restored :v2 ("V2-work_order_template-10") :by inferred :source "v2 skill references/work_order_template.md")
+(rule r-work-order-template-11 :text "Prefer tests that set up a realistic condition with exactly one provably correct outcome, so any deviation, from any failure mode anticipated or not, registers as a failure: one correct alignment state, infinitely many detectable wrongs. Avoid tests that only check whether one specific thing went wrong one specific way." :roles (type2) :phase p3-build :in t-workers :section "Build briefing" :status restored :v2 ("V2-work_order_template-11") :by inferred :source "v2 skill references/work_order_template.md")
+(rule r-work-order-template-12 :text "Write existing files atomically: write a temporary file, then rename it." :roles (type2) :phase p3-build :in t-workers :section "Build briefing" :status told :v2 ("V2-work_order_template-12") :enforced-by (c-workorder) :by inferred :source "v2 skill references/work_order_template.md")
+(rule r-work-order-template-13 :text "If write, swap and cleanup fit in one tool call, write atomically everywhere. If the swap needs a separate call, use atomic writes strategically: every tool call re-sends your whole context, so a separate swap roughly doubles the write's token cost; weigh your token, quota and context situation first." :roles (type2) :phase p3-build :in t-workers :section "Build briefing" :status restored :v2 ("V2-work_order_template-13") :by inferred :source "v2 skill references/work_order_template.md")
+(rule r-work-order-template-14 :text "For a very large write that quota or tokens could cut off midway, split it into several smaller appends or parts, so an interruption loses one part, not the whole operation." :roles (type2) :phase p3-build :in t-workers :section "Build briefing" :status restored :v2 ("V2-work_order_template-14") :by inferred :source "v2 skill references/work_order_template.md")
+(rule r-work-order-template-15 :text "The work order has a Wash section only when the worker wash is on." :roles (type2) :phase p3-build :in t-workers :section "Build briefing" :status told :v2 ("V2-work_order_template-15") :enforced-by (c-workorder) :by inferred :source "v2 skill references/work_order_template.md")
+(rule r-work-order-template-16 :text "Worker wash: passing tests is not finished; sort into A, B, C; stay inside your own patch; a hunch about anything beyond it is a C." :roles (type2) :phase p3-build :in t-workers :section "Build briefing" :status restored :v2 ("V2-work_order_template-16") :by inferred :source "v2 skill references/work_order_template.md")
+(rule r-work-order-template-17 :text "The Chunk context section tells the worker where its task sits." :roles (type2) :phase p3-build :in t-workers :section "Build briefing" :status told :v2 ("V2-work_order_template-17") :enforced-by (c-workorder) :by inferred :source "v2 skill references/work_order_template.md")
+(rule r-work-order-template-18 :text "A warm start section gives the previous implementation and what changed, for the worker to patch." :roles (type2) :phase p3-build :in t-workers :section "Build briefing" :status told :v2 ("V2-work_order_template-18") :enforced-by (c-workorder) :by inferred :source "v2 skill references/work_order_template.md")
+(rule r-work-order-template-19 :text "A task that needs tests but has no test path is malformed; fix the plan before dispatch." :roles (type2) :phase p3-build :in t-workers :section "Build briefing" :status told :v2 ("V2-work_order_template-19") :enforced-by (c-plan-check c-workorder) :by inferred :source "v2 skill references/work_order_template.md")
+(rule r-work-order-template-20 :text "Embed the wash prompt in the work order when the worker wash is on, so a worker with no skill installed can run it." :roles (type2) :phase p3-build :in t-workers :section "Build briefing" :status restored :v2 ("V2-work_order_template-20") :by inferred :source "v2 skill references/work_order_template.md")
+(rule r-work-order-template-22 :text "If the replay verdict cites different conventions, treat the old implementation as a warm start only." :roles (type2) :phase p3-build :in t-workers :section "Build briefing" :status told :v2 ("V2-work_order_template-22") :enforced-by (c-archive) :by inferred :source "v2 skill references/work_order_template.md")
+(rule r-work-order-template-23 :text "During contract compilation, prefer fixtures that pin down convention-sensitive behaviour (an expected output that is only correct under the declared polarity): they make the contract hash itself convention-aware, so replay never matches across conventions." :roles (type2) :phase p3-build :in t-workers :section "Build briefing" :status restored :v2 ("V2-work_order_template-23") :by inferred :source "v2 skill references/work_order_template.md")
+(rule r-work-order-template-25 :text "Wash before you report, DONE or STUCK alike: a STUCK report spends executor attention, so it should be the real list." :roles (type2) :phase p3-build :in t-workers :section "Build briefing" :status told :v2 ("V2-work_order_template-25") :enforced-by (c-wash) :by inferred :source "v2 skill references/work_order_template.md")
+(rule r-work-order-template-27 :text "Adversarial verification splits a task into two briefs: an implementation brief (the work order without its testing requirements) and a test-authoring brief (the contract, acceptance criteria, conventions and testing requirements, with no implementation or reference to it). The test author verifies the contract from the outside, the surface a consumer sees, and never sees the implementation; the executor runs both suites and reports the intersection." :roles (type2) :phase p3-build :in t-workers :section "Build briefing" :status restored :v2 ("V2-work_order_template-27") :by inferred :source "v2 skill references/work_order_template.md")
+(rule r-work-order-template-28 :text "A pilot's work order names the drone provider, its timeout and its round limit." :roles (type2) :phase p3-build :in t-workers :section "Build briefing" :status told :v2 ("V2-work_order_template-28") :enforced-by (c-workorder) :by inferred :source "v2 skill references/work_order_template.md")
+(rule r-work-order-template-29 :text "Work orders are stored in the records dir under work-orders/." :roles (type2) :phase p3-build :in t-workers :section "Build briefing" :status told :v2 ("V2-work_order_template-29") :enforced-by (c-workorder) :by inferred :source "v2 skill references/work_order_template.md")
+(rule t0-why-to-builders :text "Work orders carry each cited node's why chain and source URLs, not ids alone." :roles (type1) :in t-workers :section "Build briefing" :status type0 :enforced-by (c-workorder) :by type0 :source "claude.ai chat 94999792 (Spec linter for citation verification) t44.2, 2026-10-21" :quote "including the 'why' and urls and such is actually quite likely to be a good idea")
+(rule t0-walkthrough-to-builders :text "Give each worker the walkthrough steps and scenarios that exercise its task." :roles (type1) :in t-workers :section "Build briefing" :status type0 :enforced-by (c-workorder) :by type0 :source "claude.ai chat 94999792 (Spec linter for citation verification) t44.3, 2026-10-21" :quote "allow for the walkthrough examples to be passed to the subagents")
+(rule t0-brief-unguessable :text "Brief a capable model with everything task-specific and nothing it already knows." :roles (type1) :in t-workers :section "Build briefing" :status type0 :by type0 :source "claude.ai chat 121a8472 (Taskdagger motion graphics prompt) t4, 2026-10-21" :quote "you don't need to tell yourself stuff you already know")
+(rule t0-human-sounding :text "Write agent-facing prompts in human-sounding phrasing; rigid formal text reads as another AI and gets disregarded." :roles (type1) :in t-workers :section "Build briefing" :status type0 :by type0 :source "session cbtdag skill packaging setup, 2026-08-02 04:18" :quote "Super formal and rigid phrasing sounds like it's coming from another AI")
+(rule t0-worker-checkpoints :text "Split a large task into about five steps; commit with tests green after each, and write files atomically (temp file, then rename)." :roles (type2) :in t-workers :section "Dispatch rules" :status type0 :by type0 :source "session CBTdag skill setup, 2026-07-12" :quote "subdivide its work into like 5 approximate steps of 20%")

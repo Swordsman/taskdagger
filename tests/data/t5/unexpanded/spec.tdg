@@ -1,0 +1,45 @@
+(term speed :cat metric :text "How quickly work finishes.")
+
+(term leaf :cat component :text "A unit with no children.")
+
+(why w1 :term speed :text "Work should be quick." :by inferred)
+
+(what t1 :term leaf :for (w1) :text "A leaf unit.")
+
+(scenario sc-common :kind common :text "A user builds the mini suite end to end." :exercises (t1))
+
+(scenario sc-failure
+  :kind failure
+  :text "A worker reports done without evidence and is refused."
+  :exercises (t1))
+
+(scenario sc-novel :kind novel :text "A new kind of leaf is added." :exercises (t1))
+
+(scenario sc-performance :kind performance :text "Many leaves build in parallel." :exercises (t1))
+
+(scenario sc-self :kind self-modification :text "The suite edits its own plan." :exercises (t1))
+
+(scenario sc-unanticipated :kind unanticipated :text "An unplanned input arrives." :exercises (t1))
+
+(walk wk-01 :step 1 :validates (t1) :text "The agent runs ready and gets c-a first.")
+
+(open-question oq-mini :owner "type 0" :text "Should mini grow a second leaf kind?")
+
+(prior-art pa-mini :name "t4 mini-suite" :use "The smallest suite shape.")
+
+(convention cv-mini
+  :kind other
+  :rule "Every path is relative to the suite root."
+  :applies-to (c-a)
+  :why "w1: relative paths keep the mini suite portable."
+  :by inferred)
+
+(phase p0 :order 0 :text "Design and build the mini suite.")
+
+(why-not wn-mini :term large-suite :reason "Mini stays small." :revisit-when never :by inferred)
+
+(decision dc-mini
+  :chose small-suite
+  :over ((option big-suite :reason "Too slow for tests."))
+  :why "Small suites test fast."
+  :by inferred)

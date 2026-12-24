@@ -1,0 +1,18 @@
+(suite calc :title "c-archive test suite: a calculator module" :version "1" :status draft)
+(convention cv-a :kind index-base :rule "Indexes are 0-based." :applies-to (f-add))
+(convention cv-b :kind index-base :rule "Indexes are 1-based." :applies-to (f-add))
+(contract m-calc :level module :hierarchy (contains f-add f-sub f-mul))
+(contract f-add :level function
+  :interface (interface :signature (-> (bundle :x Int :y Int) (bundle :sum Int)) :invariants ("Addition is commutative."))
+  :fixtures ((fixture "adds" :input (:x 1 :y 2) :expected-output 3)))
+(contract f-add-v2 :level function
+  :interface (interface :signature (-> (bundle :x Int :y Int) (bundle :sum Int)) :invariants ("Addition saturates at the int limit."))
+  :fixtures ((fixture "adds" :input (:x 1 :y 2) :expected-output 3)))
+(contract f-sub :level function
+  :interface (interface :signature (-> (bundle :x Int :y Int) (bundle :difference Int)))
+  :fixtures ((fixture "subtracts" :input (:x 3 :y 2) :expected-output 1)))
+(contract f-mul :level function
+  :interface (interface :signature (-> (bundle :x Int :y Int) (bundle :product Int)))
+  :fixtures ((fixture "multiplies" :input (:x 3 :y 2) :expected-output 6)))
+(contract f-other :level function
+  :interface (interface :signature (-> (bundle :s Str) (bundle :n Int))))

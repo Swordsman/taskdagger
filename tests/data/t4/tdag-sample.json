@@ -1,0 +1,5 @@
+{"epic": {"id": "s", "title": "S"},
+ "queues": [{"id": "q"}, {"id": "r"}],
+ "tasks": [{"id": "a", "queue_id": "q", "dependencies": [], "output_artifacts": ["a.py"]},
+           {"id": "b", "queue_id": "q", "dependencies": ["a"], "input_artifacts": ["a.py"]},
+           {"id": "c", "queue_id": "r", "dependencies": ["a"], "input_artifacts": []}]}

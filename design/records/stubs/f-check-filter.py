@@ -1,0 +1,7 @@
+# taskdagger stub for f-check-filter signature-hash 3c10f7e274ba1b40
+def freeze_check_text(*, check=None, id=None, text=None):
+    args = {'check': check, 'id': id, 'text': text}
+    for inp, out in [({'check': 'check-filter', 'id': 'c-link', 'text': '(contract c-san :level function :maturity frozen :interface (interface :signature "sanitize(html)" :invariants ("accepts class id title lang dir"))) (contract c-link :level function :maturity provisional :interface (interface :signature (bundle :class Str :data-href Str) :invariants ("passes filter c-san")))'}, [['Diagnostic', 'code', 'C251', 'severity', 'error', 'subject', 'c-link :data-href']]), ({'check': 'check-filter', 'id': 'c-link', 'text': '(contract c-san :level function :maturity frozen :interface (interface :signature "sanitize(html)")) (contract c-link :level function :maturity provisional :interface (interface :signature (bundle :class Str) :invariants ("passes filter c-san")))'}, [['Diagnostic', 'code', 'C250', 'severity', 'error', 'subject', 'c-link c-san']]), ({'check': 'check-filter', 'id': 'c-link', 'text': '(contract c-san :level function :maturity frozen :interface (interface :signature "s" :invariants ("accepts class id"))) (contract c-link :level function :maturity provisional :interface (interface :signature (bundle :class Str) :invariants ("passes filter c-san")))'}, [])]:
+        if args == inp:
+            return out
+    raise NotImplementedError('f-check-filter: no fixture matches these arguments')

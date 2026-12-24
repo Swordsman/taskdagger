@@ -1,0 +1,2 @@
+(suite n :title "N" :version "1" :status draft)
+(contract f-x :level function :maturity provisional)

@@ -1,0 +1,10 @@
+(suite s :title "contains" :version "1" :status draft)
+
+(why w1 :term t1 :text "first")
+
+(why w2 :term t2 :text "second")
+
+(contract c-root :level module :maturity frozen
+  :hierarchy (contains c-a (contract c-b :level function :maturity provisional)))
+
+(contract c-a :level function :maturity frozen)

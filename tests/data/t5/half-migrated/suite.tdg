@@ -1,0 +1,5 @@
+;; A migration stopped halfway (m-contracts-to-source fixture "hand-written contract left behind"): t1 moved to a
+;; macro call under modules/, t0 still a hand-written contract under the expansion dir and still reached.
+(suite half :title "half-migrated" :version "1" :status draft
+  :contains ("macros.tdg" "modules/t1.tdg" "contracts/t0-foundation.tdg")
+  :expansion (expansion :dir "contracts"))

@@ -1,0 +1,18 @@
+(why w1 :term speed :text "Work should be quick.")
+(what t1 :term leaf :for (w1) :text "A leaf unit.")
+(contract c-p :level project :maturity frozen :hierarchy (contains c-m) :ordering (sequence c-m))
+(contract c-m :level module :maturity frozen
+  :hierarchy (contains c-dep c-leaf c-washed)
+  :ordering (sequence c-dep (par c-leaf c-washed)))
+(contract c-dep :level function :maturity frozen
+  :interface (interface :signature "dep(x: int) -> int" :entry "pkg.dep:dep")
+  :fixtures ((fixture "doubles" :input (:x 2) :expected-output 4))
+  :task (task :kind build :test-path "tests/test_dep.py" :artifacts ("src/dep.hy")))
+(contract c-leaf :level function :maturity frozen :for (t1)
+  :interface (interface :description "The leaf." :signature "leaf(x: int) -> int" :entry "pkg.leaf:leaf")
+  :fixtures ((fixture "adds one" :input (:x 1) :expected-output 2))
+  :task (task :kind build :test-path "tests/test_leaf.py" :artifacts ("src/leaf.hy")))
+(contract c-washed :level function :maturity frozen
+  :interface (interface :signature "washed(x: int) -> int" :entry "pkg.washed:washed")
+  :fixtures ((fixture "same" :input (:x 1) :expected-output 1))
+  :task (task :kind build :test-path "tests/test_washed.py" :artifacts ("src/washed.hy") :wash true :drone true))

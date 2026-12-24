@@ -1,0 +1,1 @@
+(manifest base :kind base :enforcement (enforcement :mode validated))

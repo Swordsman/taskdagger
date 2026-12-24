@@ -1,0 +1,4 @@
+(macro leaf (id) :doc "A provisional function contract."
+  `(contract ~id :level function :maturity provisional))
+
+(leaf f-a)

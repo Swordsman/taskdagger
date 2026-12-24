@@ -1,0 +1,7 @@
+# taskdagger stub for f-check-assembly signature-hash e8f53b6a35b4e1eb
+def assembly_codes(*, text=None):
+    args = {'text': text}
+    for inp, out in [({'text': '(contract c-a :level function :maturity provisional :interface (interface :signature (-> (bundle :x Int) (bundle :raw Str :y Int)))) (contract c-b :level function :maturity provisional :interface (interface :signature (-> (bundle :y Int) (bundle :y Int)))) (contract c-c :level function :maturity provisional :interface (interface :signature (-> (bundle :y Int) (bundle :z Int)) :invariants ("requires field raw"))) (contract c-p :level project :maturity provisional :references (refs (bind (from c-a :port y) (to c-b :port y)) (bind (from c-b :port y) (to c-c :port y))))'}, [['Diagnostic', 'code', 'C296', 'severity', 'error', 'subject', 'c-c :raw']]), ({'text': '(contract c-a :level function :maturity provisional :interface (interface :signature (-> (bundle :x Int) (bundle :tok Str)) :invariants ("transient tok"))) (contract c-b :level function :maturity provisional :interface (interface :signature (-> (bundle :tok Str) (bundle :z Int)) :invariants ("requires field tok"))) (contract c-p :level project :maturity provisional :references (refs (bind (from c-a :port tok) (to c-b :port tok))))'}, [['Diagnostic', 'code', 'C297', 'severity', 'error', 'subject', 'c-b :tok']])]:
+        if args == inp:
+            return out
+    raise NotImplementedError('f-check-assembly: no fixture matches these arguments')

@@ -1,0 +1,5 @@
+(contract f-a :level function)
+(contract f-b :level function :maturity frozen)
+(contract f-c :level function :maturity observed)
+(contract f-d :level function :maturity provisional)
+(contract f-e :level function :interface (interface :description "edited after its freeze"))

@@ -1,0 +1,5 @@
+(why w1 :term t :text "Counting matters.")
+(contract p :level project :maturity provisional :hierarchy (contains m1) :for (w1) :ordering (sequence m1))
+(contract m1 :level module :maturity provisional :interface (interface :description "One module.") :hierarchy (contains f-a f-b) :ordering (sequence f-a f-b))
+(contract f-a :level function :maturity provisional :interface (interface :description "A." :signature "a(x: int) -> int" :entry "tests.adapters.x:a" :side-effects (none)) :fixtures ((fixture "one" :input (:x 1) :expected-output 2) (fixture "bad" :input (:x "s") :expected-error TypeError)) :task (task :kind build :test-path "tests/test_a.py" :artifacts ("src/a.py")) :for (w1) :review (review :by "type 2 reviewer" :at "2026-12-24"))
+(contract f-b :level function :maturity provisional :interface (interface :description "B." :signature "b() -> None" :invariants ("b holds") :side-effects (writes-files)) :task (task :kind build :test-path "tests/test_b.py" :artifacts ("src/b.py")) :for (w1))

@@ -1,0 +1,11 @@
+(suite nested :title "c-state test suite: a chunk nested in another" :version "1" :status draft)
+(contract p :level project
+  :hierarchy (contains outer)
+  :ordering (sequence outer)
+  :references (refs (bind (from x :port out) (to y :port in))))
+(contract outer :level module :hierarchy (contains inner y) :ordering (sequence inner y))
+(contract inner :level module :hierarchy (contains x) :ordering (sequence x))
+(contract x :level function
+  :task (task :kind build :test-path "tests/test_x.py" :artifacts ("src/x.hy") :readiness sequential))
+(contract y :level function :maturity provisional
+  :task (task :kind build :test-path "tests/test_y.py" :artifacts ("src/y.hy") :readiness sequential))

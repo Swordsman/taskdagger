@@ -1,0 +1,8 @@
+;; i-t4-work: an intent brief to scaffold a suite from.
+(intent-brief ib-notes
+  :thesis "A note keeper that never loses a note."
+  :problem "Notes vanish between devices."
+  :solution-shape "Append-only log with a merge rule."
+  :success-criteria ("No note is lost after a merge." "A merge is deterministic.")
+  :non-goals ("Rich text editing.")
+  :open-questions ("Which clock orders concurrent notes?"))

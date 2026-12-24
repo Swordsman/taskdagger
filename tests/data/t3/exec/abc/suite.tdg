@@ -1,0 +1,13 @@
+(suite abc :title "c-state test suite: two chunks, three sequential tasks" :version "1" :status draft)
+(contract p :level project
+  :hierarchy (contains ch1 ch2)
+  :ordering (sequence (par ch1 ch2))
+  :references (refs (bind (from a :port out) (to b :port in)) (bind (from b :port out) (to c :port in))))
+(contract ch1 :level module :hierarchy (contains a b) :ordering (sequence a b))
+(contract ch2 :level module :hierarchy (contains c) :ordering (sequence c))
+(contract a :level function :interface (interface :signature (-> (bundle :x Int) (bundle :a Int)))
+  :task (task :kind build :test-path "tests/test_a.py" :artifacts ("src/a.hy") :readiness sequential))
+(contract b :level function :interface (interface :signature (-> (bundle :a Int) (bundle :b Int))) :maturity provisional
+  :task (task :kind build :test-path "tests/test_b.py" :artifacts ("src/b.hy") :readiness sequential))
+(contract c :level function :interface (interface :signature (-> (bundle :b Int) (bundle :c Str))) :maturity provisional
+  :task (task :kind build :test-path "tests/test_c.py" :artifacts ("src/c.hy") :readiness sequential))

@@ -1,0 +1,38 @@
+(template t-economics :path "../skill/references/economics.md" :doc "Skill doc skill/references/economics.md, generated (dc-redo-final)."
+  (md "# Tool-call economics")
+  (rule r-economics-b1)
+  (section "Cost model"
+    (rule t0-econ-cost))
+  (section "Do"
+    (rule t0-econ-do))
+  (section "Do not"
+    (rule r-economics-b2))
+  (section "Why"
+    (rule t0-econ-why))
+  (section "Receipts"
+    (rule r-economics-b4)))
+
+(rule r-economics-b1 :text "Load this when planning the tool calls of a build, a review or any long session. SKILL.md carries the short form."
+  :roles (type1)
+  :in t-economics :section "top" :status native
+  :by inferred :source "v3 skill doc wording (dc-redo-final)")
+(rule t0-econ-cost :text "Every tool call sends back the entire context window. A session of n calls whose context grows with each result pays for every context it resends, so its cost grows with the square of n, not with n."
+  :roles (type1)
+  :in t-economics :section "Cost model" :status type0
+  :by type0 :source "cbtdag session Repository exploration and assessment, 2026-08-30" :quote "every tool call ... sends back THE ENTIRE CONTEXT WINDOW")
+(rule t0-econ-do :text "- Plan the change set first, then apply every edit in one patch or script call, with the tests and the commit in the same call.\n- Put independent reads in one call.\n- Use multiedit for every operation it implements."
+  :roles (type1)
+  :in t-economics :section "Do" :status type0
+  :by type0 :source "type 0 saved memory (stated)" :quote "Plan a change set, then apply all edits in one patch or script call, with tests and commit in the same call")
+(rule r-economics-b2 :text "- Do not spend a call checking what an earlier call already showed.\n- Do not split one change across many small calls.\n- Do not read a file in pieces with head or tail; read it whole once."
+  :roles (type1)
+  :in t-economics :section "Do not" :status native
+  :by inferred :source "v3 skill doc wording (dc-redo-final)")
+(rule t0-econ-why :text "The point of batching, and of multiedit, is fewer tool calls and so less token burn: every call resends the whole context."
+  :roles (type1)
+  :in t-economics :section "Why" :status type0
+  :by type0 :source "cbtdag session Repository exploration and assessment, 2026-08-30" :quote "It exists for the purpose of minimizing tool calls to prevent token burn")
+(rule r-economics-b4 :text "The derivation and the measured cases are in the v2 source: Swordsman/cbtdag, references/tool_call_economics.md. The token-cost comparison of Hy source against canonical text (dc-reader-choice) is recorded here when measured."
+  :roles (type1)
+  :in t-economics :section "Receipts" :status native
+  :by inferred :source "v3 skill doc wording (dc-redo-final)")

@@ -1,0 +1,11 @@
+(contract f-add :level function
+  :interface (interface :signature "add(a: int, b: int) -> int" :entry "pkg.m:add")
+  :fixtures ((fixture "adds" :input (:a 1 :b 2) :expected-output 3)
+             (fixture "zero" :input (:a 0) :expected-output 0)
+             (fixture "bad" :input (:a "x" :b 1) :expected-error TypeError)))
+(contract f-bare :level function
+  :interface (interface :signature "bare() -> int")
+  :fixtures ((fixture "one" :input () :expected-output 1)))
+(contract f-err-only :level function
+  :interface (interface :signature "boom() -> int" :entry "pkg.m:boom")
+  :fixtures ((fixture "boom" :input () :expected-error ValueError)))

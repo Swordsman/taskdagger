@@ -1,0 +1,130 @@
+;; taskdagger vocabulary, manifest forms. Read by c-vocab with core.tdg; used by c-manifest.
+;; Manifest files: ROOT/.taskdagger/manifest.tdg or ROOT/.taskdagger/manifests/*.tdg.
+;; Exactly one (manifest NAME :kind base ...) at most; any number of :kind profile forms, selected by NAME.
+;; Every section form is optional; a missing field keeps the value from the layer below (c-manifest defaults).
+
+(vocab manifest :version "3.0.0")
+
+(form manifest :layer meta :doc "One manifest layer: the base, or a named profile applied over it."
+  :args (id)
+  :fields ((field kind :type (enum base profile) :required true)
+           (field environment :type (enum development production ci))
+           (field readiness :type (enum parallel sequential hybrid))
+           (field enforcement :type (form enforcement))
+           (field concurrency :type (form concurrency))
+           (field retry :type (form retry))
+           (field quality :type (form quality))
+           (field stubs :type (form stubs))
+           (field fixture-runner :type (form fixture-runner))
+           (field wash :type (form wash))
+           (field design :type (form design-settings))
+           (field drone :type (form drone))
+           (field human-gates :type (list (form human-gate)))
+           (field task-overrides :type (list (form task-override)))
+           (field file-index :type (form file-index))
+           (field log :type (form log))
+           (field secrets :type (form secrets))
+           (field health-checks :type (list (form health-check)))
+           (field notify :type (form notify))))
+
+(form enforcement :layer meta
+  :fields ((field mode :type (enum spec-only validated enforced))
+           (field chunk-gate :type (enum contract stub verified))
+           (field drift-policy :type (enum notify halt continue))
+           (field per-contract :type (list (form contract-mode)))))
+
+(form contract-mode :layer meta :args (id) :fields ((field mode :type (enum spec-only validated enforced) :required true)))
+
+(form concurrency :layer meta
+  :fields ((field max-chunks-building :type int)
+           (field max-tasks-per-chunk :type int)
+           (field global-max-in-progress :type int)))
+
+(form retry :layer meta
+  :fields ((field max :type int :doc "Failed attempts before a task is failed.")
+           (field backoff-seconds :type int :doc "Base delay; attempt n waits base * 2^(n-1).")
+           (field max-total-failures :type int)
+           (field checkpoint-interval :type int)))
+
+(form quality :layer meta :fields ((field threshold :type int :doc "0..100; chunk quality metric below it is a warning.")))
+
+(form stubs :layer meta
+  :fields ((field enabled :type bool)
+           (field languages :type (list str))
+           (field output-path :type str)
+           (field style :type (enum typed-placeholder))
+           (field include-fixtures :type bool)
+           (field overwrite :type (enum if-contract-changed always never))))
+
+(form fixture-runner :layer meta
+  :fields ((field runner :type (enum taskdagger pytest vitest jest))
+           (field args :type (list str))
+           (field timeout-seconds :type int)
+           (field failure-behavior :type (enum fail-chunk warn-only retry))
+           (field max-retries :type int)
+           (field report-path :type str)))
+
+(form wash :layer meta
+  :fields ((field design :type bool)
+           (field blueprint :type bool)
+           (field executor :type bool)
+           (field worker :type bool)
+           (field record-path :type str)
+           (field slot :type sexpr :doc "What fills the wash slot (c-wash resolve-slot): (prompt PATH [:stop ENTRY]) | (program ENTRY) | (skill NAME [:stop ENTRY]) | (preset NAME) | none. Default (preset v2-wash).")
+           (field options :type sexpr :doc "Keyword list passed to the slot unread by the core; a program slot may read its own keys; the shipped v2-wash preset reads none.")))
+
+(form log :layer meta :doc "Where run events go (F-out-12)."
+  :fields ((field sink :type sexpr :doc "records (default: RECORDS/checkpoints.tdg) | (program ENTRY), a 'module:function' called with each event.")))
+
+(form design-settings :layer meta
+  :fields ((field sources :type (enum ask greenfield packages-only any))
+           (field recursion-depth-limit :type int)
+           (field decomposition-mode :type (enum inline delegated))))
+
+(form drone :layer meta
+  :fields ((field default-provider :type sym)
+           (field providers :type (list (form provider)))
+           (field eligible-tiers :type (list id))))
+
+(form provider :layer meta :args (sym)
+  :fields ((field endpoint :type str :required true)
+           (field model :type str :required true)
+           (field timeout-seconds :type int)
+           (field max-rounds :type int)
+           (field requests-per-minute :type int :doc "Rate limit for calls to this provider; 0 or absent means no limit (dc-redo-final).")
+           (field key :type str :doc "Name of the secret holding this provider's key, resolved through the secrets section; never the key itself.")))
+
+(form secrets :layer meta :doc "How secret names resolve (dc-redo-final). Values never live in the tree, a manifest or a record."
+  :fields ((field resolve :type sexpr :doc "env (default: the environment variable of the same name) | (program ENTRY), a 'module:function' that takes a name and returns its value.")))
+
+(form health-check :layer meta :args (sym) :doc "An external service checked before work that needs it (dc-redo-final)."
+  :fields ((field entry :type str :required true :doc "'module:function' returning true when the service is up.")
+           (field before :type (enum dispatch phase) :doc "When to run it; default dispatch.")
+           (field on-fail :type (enum halt notify) :doc "Default halt: no task that needs the service starts.")))
+
+(form notify :layer meta :doc "Where notices for type 0 go during unattended runs (dc-redo-final)."
+  :fields ((field sink :type sexpr :doc "none (default) | (program ENTRY), a 'module:function' called with each notice.")
+           (field on :type (list (enum gate stuck failed done drift health)) :doc "Events that send a notice; default (gate stuck failed).")))
+
+(form human-gate :layer meta :args (str) :doc "Task id glob pattern."
+  :fields ((field approvers :type (list str))
+           (field timeout-minutes :type int)))
+
+(form task-override :layer meta :args (str) :doc "Settings for tasks whose id matches the glob pattern; later overrides win."
+  :fields ((field readiness :type (enum parallel sequential hybrid))
+           (field retry-max :type int)
+           (field wash :type bool)
+           (field drone :type bool)
+           (field drone-provider :type sym)
+           (field drone-max-rounds :type int)
+           (field mode :type (enum spec-only validated enforced))))
+
+(form file-index :layer meta :doc "Optional per-file index feeding brownfield inventory (F-manifest-08). Not a context cache."
+  :fields ((field enabled :type bool)
+           (field include :type (list str) :doc "Glob patterns of files that must be indexed.")
+           (field entries :type (list (form file-entry)))))
+
+(form file-entry :layer meta :args (str)
+  :fields ((field identity :type str :required true)
+           (field purpose :type str :required true)
+           (field connections :type (list str))))

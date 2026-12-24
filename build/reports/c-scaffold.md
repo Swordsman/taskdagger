@@ -1,0 +1,4 @@
+done
+UPDATED. src/taskdagger/scaffold.hy: the suite header now carries :contains ("mission.tdg" "spec.tdg" "scenarios.tdg") so every file is reached from the root (M010 under dc-redo-tree); whys and non-goals copied from the brief carry :by type0 with :source "intent brief ID, success criterion N" and the criterion as :quote; the placeholder non-goal, stub decision and stub convention carry :by inferred, and the convention a stub :why (L521, L524 from the rebuilt lint).
+run_fixtures c-scaffold: 4/4; pytest tests/t4/test_scaffold.py: 5 passed (one content assertion updated for the provenance fields).
+Design gap: the contract's field lists for scaffolded whys, the suite header and stubs omit :contains, :by and :why, which the redone loader and lint require; the fixture (lint clean) forced them in. The contract text should name them.

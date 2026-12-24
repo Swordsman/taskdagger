@@ -1,0 +1,14 @@
+(suite s :title "t" :version "1" :status draft)
+(contract c-p :level project
+  :hierarchy (contains c-m1)
+  :ordering (sequence c-m1))
+(contract c-m1 :level module
+  :hierarchy (contains f-a f-b i-m1)
+  :ordering (sequence f-a f-b))
+(contract f-a :level function
+  :task (task :kind build :test-path "tests/test_f_a.py" :artifacts ("src/x.hy") :effort 2))
+(contract f-b :level function
+  :references (refs (bind (from f-b :port out) (to f-a :port in)))
+  :task (task :kind build :test-path "tests/test_f_b.py" :artifacts ("src/f-b.hy") :effort 2))
+(contract i-m1 :level function
+  :task (task :kind integration :test-path "tests/test_i_m1.py" :artifacts ("src/i-m1.hy") :effort 2))

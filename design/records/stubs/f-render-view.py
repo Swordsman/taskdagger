@@ -1,0 +1,7 @@
+# taskdagger stub for f-render-view signature-hash c6fe625e4a59e309
+def view_body(*, kind=None, text=None, template=None, whole=None):
+    args = {'kind': kind, 'text': text, 'template': template, 'whole': whole}
+    for inp, out in [({'kind': 'errata', 'text': '(suite s :title "t" :version "1" :status draft) (decision d1 :chose a :over ((option b :reason "r")) :why "w" :errata ("x" ("y" "z")) :by inferred)', 'template': None, 'whole': None}, '# Build errata\n\n- x\n  - y\n  - z\n'), ({'kind': 'features', 'text': '(suite s :title "t" :version "1" :status draft) (feature "F-a-01" :bucket a :status in :change new :text "A" :sources ("S1") :by inferred) (inventory-decision 1 :text "D" :by inferred)', 'template': None, 'whole': None}, '# Feature inventory\n\n## a\n\n| fid | feature | status | change | sources | note | by |\n|---|---|---|---|---|---|---|\n| F-a-01 | A | in | new | S1 |  | inferred |\n\n## Decisions on conflicts and vague items\n\n1. D\n'), ({'kind': 'template', 'text': '(suite s :title "t" :version "1" :status draft) (template t1 :path "d.md" (md "# D") (section "A" (md "Intro.") (rules))) (rule r1 :text "Do x." :roles (type1) :in t1 :section "A" :status restored :by inferred) (rule r2 :text "Said." :roles (type1) :in t1 :section "A" :status carried :by inferred)', 'template': 't1', 'whole': True}, '# D\n\n## A\n\nIntro.\n\n- Do x.\n')]:
+        if args == inp:
+            return out
+    raise NotImplementedError('f-render-view: no fixture matches these arguments')

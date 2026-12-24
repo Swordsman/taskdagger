@@ -1,0 +1,79 @@
+(template t-handoff :path "../skill/references/handoff.md" :doc "Skill doc skill/references/handoff.md, generated (dc-redo-rules)."
+  (md "# Handoff")
+  (rule r-handoff-b1)
+  (rule r-handoff-b2)
+  (section "Session handoff"
+    (md "A new session must be able to resume from disk alone. Leave it three things:")
+    (rule r-handoff-b3)
+    (md "Write these in a short handoff note committed beside the suite. Conventions for that note:")
+    (rule r-handoff-b4)
+    (rule r-handoff-b5)
+    (rules))
+  (section "Distributed execution"
+    (rule r-handoff-b6)
+    (rule r-handoff-b7)
+    (rule r-handoff-b8)
+    (md "Before dispatching elsewhere, take in the environment:")
+    (rule r-handoff-b9)
+    (rule r-handoff-b10)
+    (rule r-handoff-b11)
+    (rules)))
+
+(rule r-handoff-b1 :text "Load this when work moves to another session, another harness or another machine: a session ending, a build resuming, or workers running outside the executor's environment. The build loop is in `references/executor.md`."
+  :roles (type1)
+  :in t-handoff :section "top" :status native
+  :by inferred :source "v3 skill doc wording")
+(rule r-handoff-b2 :text "The rule behind both sections: the tree and the state file carry the work. Conversation history does not."
+  :roles (type1)
+  :in t-handoff :section "top" :status native
+  :by inferred :source "v3 skill doc wording")
+(rule r-handoff-b3 :text "1. The state file: `state.tdg` in the records dir the root names (default `.taskdagger/`). It is the single live record of task and chunk status, evidence and events. Write it only through `taskdagger` commands, which lock it and check its revision.\n2. The last revision: the state's revision counter and the last commit, so the next session can tell whether anything moved since.\n3. The next command: the exact `taskdagger` command to run next, such as `taskdagger ready` or `taskdagger chunk-verify ID`."
+  :roles (type1)
+  :in t-handoff :section "Session handoff" :status native
+  :by inferred :source "v3 skill doc wording")
+(rule r-handoff-b4 :text "- One live location for state. A README is not status.\n- Declare assumptions the next session cannot see, each marked as an assumption.\n- Every path and reference in it resolves from the suite root. No home paths.\n- Mark the note retired when its work completes, so no one resumes from a stale note.\n- When two notes disagree, the newer one says so at its end and names the older one it replaces."
+  :roles (type1 type2)
+  :in t-handoff :section "Session handoff" :status carried :v2 ("V2-executor-51" "V2-executor-52" "V2-state-1")
+  :by inferred :source "v3 skill doc wording; folds carried rules r-executor-51 r-executor-52 r-state-1")
+(rule r-handoff-b5 :text "The receiving session starts by checking, not trusting: `taskdagger verify-state`, `taskdagger status`, then the next command. A claim in the note that state does not back is unverified."
+  :roles (type1)
+  :in t-handoff :section "Session handoff" :status native
+  :by inferred :source "v3 skill doc wording")
+(rule r-handoff-b6 :text "Distributed execution moves tasks to workers in other environments: another harness, another model provider, another machine. Frozen contracts make this safe, because a worker needs only its work order."
+  :roles (type1 type2)
+  :in t-handoff :section "Distributed execution" :status carried :v2 ("V2-distributed_execution-2" "V2-distributed_execution-3")
+  :by inferred :source "v3 skill doc wording; folds carried rules r-distributed-execution-2 r-distributed-execution-3")
+(rule r-handoff-b7 :text "What transfers: the suite plus state. Never chat history."
+  :roles (type1 type2)
+  :in t-handoff :section "Distributed execution" :status carried :v2 ("V2-executor-54")
+  :by inferred :source "v3 skill doc wording; folds carried rules r-executor-54")
+(rule r-handoff-b8 :text "- To a worker: its work order, from `taskdagger work-order ID --out FILE`, plus any stub or required implementation paths it names. Nothing else.\n- To another executor: the whole suite and the state file. Pack the suite as one aimpack MIME text when the platform restricts uploads; it unpacks with munpack.\n- Back from a worker: its artifacts, its test output as an evidence file, and its done or stuck report."
+  :roles (type1 type2)
+  :in t-handoff :section "Distributed execution" :status carried :v2 ("V2-distributed_execution-1" "V2-distributed_execution-9" "V2-distributed_execution-14")
+  :by inferred :source "v3 skill doc wording; folds carried rules r-distributed-execution-1 r-distributed-execution-9 r-distributed-execution-14")
+(rule r-handoff-b9 :text "- What it can run: language, packages, network, file upload limits.\n- Whether the skill is available there. If not, the work order must stand alone, and it is built to.\n- How results come back, and through which channel the executor will hear about progress."
+  :roles (type1 type2)
+  :in t-handoff :section "Distributed execution" :status carried :v2 ("V2-distributed_execution-5")
+  :by inferred :source "v3 skill doc wording; folds carried rules r-distributed-execution-5")
+(rule r-handoff-b10 :text "Lost-worker detection. A remote worker that goes quiet is not finished. `taskdagger stalled --minutes N` lists in-progress tasks with no event in N minutes. Ask the worker, then redispatch against the same work order if it is gone."
+  :roles (type1 type2)
+  :in t-handoff :section "Distributed execution" :status carried :v2 ("V2-executor-53")
+  :by inferred :source "v3 skill doc wording; folds carried rules r-executor-53")
+(rule r-handoff-b11 :text "Received results go through the same gate as local ones: `taskdagger report-done ID --evidence FILE`, then `taskdagger complete ID`, then chunk verification. A remote result is never trusted on its report alone."
+  :roles (type1)
+  :in t-handoff :section "Distributed execution" :status native
+  :by inferred :source "v3 skill doc wording")
+(rule r-distributed-execution-4 :text "Set up a comm channel to remote workers before dispatch, so the build manager can call a time-out. It is rarely needed with black-box workers, but when it is needed it is needed at once, and it is far easier to set up before dispatch than during a fire. Assume type 0 wants one; they will say if not." :roles (type1 type2) :in t-handoff :section "Distributed execution" :status restored :v2 ("V2-distributed_execution-4") :by inferred :source "v2 skill references/distributed_execution.md")
+(rule r-distributed-execution-6 :text "Pick one network path for signalling and transfer. Where code and filesystem access exist (localhost, LAN, cloud, Tailscale), the options include sockets, a REST or other API, MCP, websockets, ngrok and a plain web server. Where none exist, type 0 copying and pasting by hand always works as the fallback." :roles (type1 type2) :in t-handoff :section "Distributed execution" :status restored :v2 ("V2-distributed_execution-6") :by inferred :source "v2 skill references/distributed_execution.md")
+(rule r-distributed-execution-7 :text "Before dispatching to an environment without this skill, verify the work orders really are self-contained: conventions included, write-safety guidance included where it applies, and no reference to any skill doc. A worker with nothing but its work order must be able to finish the job." :roles (type1 type2) :in t-handoff :section "Distributed execution" :status restored :v2 ("V2-distributed_execution-7") :by inferred :source "v2 skill references/distributed_execution.md")
+(rule r-distributed-execution-8 :text "Upload-restricted platforms: .txt is accepted almost everywhere uploads exist, .pdf usually, .md often refused (rename it to .md.txt, which works), .zip almost always refused. To move several files through such a gate, pack them as one MIME multipart container inside a .txt file (mimepack, aimpack, munpack or a hand-written container): MIME is plain text, forgiving and readable in place, far better than zip for agent workflows." :roles (type1 type2) :in t-handoff :section "Distributed execution" :status restored :v2 ("V2-distributed_execution-8") :by inferred :source "v2 skill references/distributed_execution.md")
+(rule r-distributed-execution-10 :text "No base64 unless the content is truly binary: base64 bloats tokens and raises the risk of a hallucinated decode." :roles (type1 type2) :in t-handoff :section "Distributed execution" :status restored :v2 ("V2-distributed_execution-10") :by inferred :source "v2 skill references/distributed_execution.md")
+(rule r-distributed-execution-11 :text "Never compress a container. Compression saves about 2 percent of the size and costs content that cannot be read in place, decode steps, early compactions, context rot, lost details and wasted repair time." :roles (type1 type2) :in t-handoff :section "Distributed execution" :status restored :v2 ("V2-distributed_execution-11") :by inferred :source "v2 skill references/distributed_execution.md")
+(rule r-distributed-execution-12 :text "On a platform with no upload at all, paste the raw container text into the chat; it is just text, so it works." :roles (type1 type2) :in t-handoff :section "Distributed execution" :status restored :v2 ("V2-distributed_execution-12") :by inferred :source "v2 skill references/distributed_execution.md")
+(rule r-distributed-execution-13 :text "A remote worker that dies gives no signal; it simply stops. So the dispatch record holds the dispatch time, the expected completion window (an upper bound from the task's effort estimate) and the time of the last sign of life. A worker past its window with no signal is presumed lost and is re-dispatched against the same work order, never adopted from whatever its environment holds." :roles (type1 type2) :in t-handoff :section "Distributed execution" :status restored :v2 ("V2-distributed_execution-13") :by inferred :source "v2 skill references/distributed_execution.md")
+(rule r-distributed-execution-15 :text "The dispatch record is also what makes accountability possible afterwards: without it, a lost worker and a task never dispatched cannot be told apart from the commit history." :roles (type1 type2) :in t-handoff :section "Distributed execution" :status restored :v2 ("V2-distributed_execution-15") :by inferred :source "v2 skill references/distributed_execution.md")
+(rule r-distributed-execution-16 :text "Remote wash: send the tool along, set TASKDAGGER_WASH_DIR and TASKDAGGER_WASH_ID, and return the wash record with the work." :roles (type1 type2) :in t-handoff :section "Distributed execution" :status told :v2 ("V2-distributed_execution-16") :enforced-by (c-wash) :by inferred :source "v2 skill references/distributed_execution.md")
+(rule r-state-10 :text "In an ephemeral environment, pick one durability strategy for run state and keep it: commit it at session boundaries only, or reconstruct it on resume (init plus the freeze loop, then completion re-derived from the commit history). Either is correct; the middle ground, state that is neither committed nor reconstructable because nobody said which, forces ad-hoc calls when a container is about to be reclaimed." :roles (type1 type2) :in t-handoff :section "Session handoff" :status restored :v2 ("V2-state-10") :by inferred :source "v2 skill references/state.md")
+(rule t0-fresh-build :text "Stop once the plan is ready, so the build runs in a fresh session without old context; the plan carries everything it needs." :roles (type1) :in t-handoff :section "Session handoff" :status type0 :by type0 :source "session cbtdag/dragonglass file organization, 2026-08-02" :quote "stop after the dag is properly fixed up")
+(rule t0-handoff-bootstraps :text "A handoff bootstraps the next session: what it will need, the priorities, and pointers to anything it might want." :roles (type1) :in t-handoff :section "Session handoff" :status type0 :by type0 :source "session Session handoff setup, 2026-09-08" :quote "it bootstraps the next session and tells it what we know it'll need")
+(rule t0-record-first :text "File decisions to disk before acting on them, so a compaction loses nothing." :roles (type1) :in t-handoff :section "Session handoff" :status type0 :by type0 :source "session Branch 24 review, 2026-09-06" :quote "file as considerations so they're recorded in case we hit compactions")
