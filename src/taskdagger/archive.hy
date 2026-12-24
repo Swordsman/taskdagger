@@ -1,13 +1,14 @@
-"Content-addressed store of fulfilled contracts with evidence; lookup by exact, convention, hierarchical and near-miss match."
+"Executable content-addressed archive: externally tested fulfillment, exact reuse, adoption, and lookup."
 
-(import dataclasses
+(import copy
+        dataclasses
         dataclasses [dataclass]
         os
         shutil
         tempfile
         taskdagger.diag [Diagnostic]
         taskdagger.fsutil [atomic-write utc-now]
-        taskdagger.fixtures [to-data from-data]
+        taskdagger.fixtures [to-data from-data expand-fixtures import-entry run-fixture]
         taskdagger.nodes [Sym Kw Str SList]
         taskdagger.tree [records-dir]
         taskdagger.hashing [hash-input-from-form hash-v2 signature-hash]
@@ -19,6 +20,7 @@
 
 (setv ENTRY-FILES ["contract.tdg" "entry.tdg" "evidence.tdg" "implementation_ref" "work_order.md"]
       INDEX "index.tdg"
+      ADOPTIONS "adoptions.tdg"
       RECIPE 2)
 
 (defclass ArchiveError [ValueError]
@@ -32,6 +34,15 @@
   #^ str verdict
   #^ object short-hash
   #^ list matched)
+
+(defclass [(dataclass :frozen True)] Fulfillment []
+  "An externally accepted fulfillment: exact reuse, tested adoption, tested construction, or failure."
+  #^ str contract
+  #^ str status
+  #^ object short-hash
+  #^ object source-short
+  #^ tuple evidence
+  #^ int worker-calls)
 
 ;; ---------------------------------------------------------------- identity
 
@@ -259,3 +270,91 @@
     (raise (TypeError f"plan must be a Plan, got {(. (type plan) __name__)}")))
   (lfor t plan.tasks
         {"task" t "verdict" (. (archive-lookup archive model t) verdict) "verify-chunk" True}))
+
+;; ---------------------------------------------------------------- executable fulfillment
+
+(defn archive-adoptions [archive [contract-id None]]
+  "Adoption records, optionally for CONTRACT-ID: a contract hash mapped to an existing fulfillment and its new evidence."
+  (setv path (os.path.join archive ADOPTIONS))
+  (when (not (os.path.isfile path)) (return []))
+  (lfor [id fields] (read-records path "adoption")
+        :if (or (is contract-id None) (= id contract-id))
+        (| {"contract" id} fields)))
+
+(defn record-adoption [archive model contract-id fulfillment-short candidate evidence now]
+  "Record that CONTRACT-ID's current replay identity is fulfilled by FULFILLMENT-SHORT, without rewriting that entry."
+  (setv form (contract-form model contract-id) hash (get (identity model form) "hash") rows {})
+  (for [row (archive-adoptions archive)]
+    (setv (get rows #((get row "contract") (get row "hash") (get row "fulfillment"))) row))
+  (setv fields {"hash" hash "fulfillment" fulfillment-short "candidate" candidate
+                "evidence" (lfor e evidence (evidence-dict e)) "saved-at" now}
+        (get rows #(contract-id hash fulfillment-short)) (| {"contract" contract-id} fields))
+  (os.makedirs archive :exist-ok True)
+  (atomic-write (os.path.join archive ADOPTIONS)
+                (.join "" (gfor key (sorted rows)
+                                :setv row (get rows key)
+                                (record-line "adoption" (Str (get row "contract"))
+                                             (dfor [k v] (.items row) :if (!= k "contract") k v)))))
+  fields)
+
+(defn stored-evidence [archive short]
+  "Evidence dictionaries of one entry; an unreadable file is no evidence."
+  (try (lfor n (read-file (os.path.join archive short "evidence.tdg"))
+             :if (and (isinstance n SList) n (= (str (get n 0)) "Evidence"))
+             (record-fields n))
+       (except [#(OSError ValueError ReadError)] [])))
+
+(defn stored-candidate [archive short]
+  "The importable pkg.mod:name reference of an archived fulfillment, or an empty string."
+  (try (.strip (with [f (open (os.path.join archive short "implementation_ref") :encoding "utf-8")] (.read f)))
+       (except [OSError] "")))
+
+(defn snapshot-evidence [model contract fixtures candidate now]
+  "Run the requesting CONTRACT's already-expanded FIXTURES against an archived or worker-supplied CANDIDATE reference."
+  (setv resolve (fn [_] (import-entry candidate)) clock (fn [] now))
+  (lfor fixture fixtures (run-fixture model contract fixture resolve clock)))
+
+(defn accepted? [evidence]
+  "True for a nonempty, entirely passing evidence sequence."
+  (and evidence (all (gfor e evidence e.ok))))
+
+(defn archive-fulfill [archive model contract-id worker [now None]]
+  "Fulfill CONTRACT-ID by exact reuse, external testing of archived candidates, or external testing of one worker result.
+  WORKER receives the id and returns an importable pkg.mod:name candidate. The requesting contract and expanded fixtures
+  are snapshotted before any candidate or worker executes, so worker-side edits cannot change the deciding oracle. No
+  failed candidate is archived. Exact reuse additionally requires a sound entry, passing stored evidence and a candidate."
+  (when (not (callable worker)) (raise (TypeError "worker must be callable")))
+  (setv at (or now (utc-now))
+        original (contract-form model contract-id)
+        contract (copy.deepcopy original)
+        fixtures (copy.deepcopy (expand-fixtures model original))
+        exact (archive-lookup archive model contract-id)
+        exact-short (if (= exact.verdict "hit") exact.short-hash None))
+  (when exact-short
+    (setv ev (stored-evidence archive exact-short))
+    (when (and (is (entry-diag archive exact-short) None)
+               (passing? ev contract-id)
+               (stored-candidate archive exact-short))
+      (return (Fulfillment contract-id "reused-exact" exact-short None (tuple ev) 0))))
+  (setv current-hash (get (identity model original) "hash"))
+  (for [adoption (archive-adoptions archive contract-id)]
+    (setv short (get adoption "fulfillment") ev (.get adoption "evidence" []))
+    (when (and (= (get adoption "hash") current-hash)
+               (is (entry-diag archive short) None)
+               (passing? ev contract-id)
+               (stored-candidate archive short))
+      (return (Fulfillment contract-id "reused-exact" short short (tuple ev) 0))))
+  (for [short (if (os.path.isdir archive) (entry-dirs archive) [])]
+    (setv candidate (stored-candidate archive short))
+    (when candidate
+      (setv ev (snapshot-evidence model contract fixtures candidate at))
+      (when (accepted? ev)
+        (setv saved (archive-save archive model contract-id ev :implementation-ref candidate :now at))
+        (record-adoption archive model contract-id short candidate ev at)
+        (return (Fulfillment contract-id "reused-tested" saved short (tuple ev) 0)))))
+  (setv candidate (worker contract-id)
+        ev (snapshot-evidence model contract fixtures candidate at))
+  (if (accepted? ev)
+      (do (setv saved (archive-save archive model contract-id ev :implementation-ref candidate :now at))
+          (Fulfillment contract-id "built-tested" saved None (tuple ev) 1))
+      (Fulfillment contract-id "failed" None None (tuple ev) 1)))

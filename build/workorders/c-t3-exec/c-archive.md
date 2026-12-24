@@ -1,16 +1,16 @@
 # Work Order: c-archive
 
-Generated: suite a54b79e97f4d82c0
+Generated: suite 63a295f467619c3b
 
 ## Contract Hash
-Full: f1ff1a3e24a22b212243637887ba03769815f199da8fd54630f31add601d7204
-Short: f1ff1a3e24a22b21
+Full: 3497336f1beefaccbe80997057a21ae961e27dec07cf396d18373cd28a3dc556
+Short: 3497336f1beefacc
 Archive: not consulted; build from scratch.
 
 ## Task
 - ID: `c-archive`
 - Kind: build
-- Description: Content-addressed store of fulfilled contracts with evidence; lookup by exact, convention, hierarchical and near-miss match.
+- Description: Executable content-addressed store of fulfilled contracts with evidence; exact reuse, oracle-tested adoption, and lookup by exact, convention, hierarchical and near-miss match.
 - Artifacts: src/taskdagger/archive.hy, tests/adapters/archive.hy
 - Yours to create or modify: src/taskdagger/archive.hy, tests/adapters/archive.hy, tests/t3/test_archive.py, tests/data/t3/archive/suite, tests/data/t3/exec/abc
 - Shared, read only (an earlier task creates them; if one is absent when you need it, report STUCK): tests/data/t3/absent
@@ -18,7 +18,7 @@ Archive: not consulted; build from scratch.
 
 ## Acceptance Criteria
 Run every command from the project folder, the folder that holds design/.
-1. Every fixture passes: `taskdagger --suite design contract-validate ID` reports every fixture ok for each of f-archive-save, f-archive-lookup, f-archive-list, f-archive-info, f-archive-reindex, f-verify-hashes, f-replay-report.
+1. Every fixture passes: `taskdagger --suite design contract-validate ID` reports every fixture ok for each of f-archive-save, f-archive-lookup, f-archive-list, f-archive-info, f-archive-reindex, f-verify-hashes, f-replay-report, f-archive-fulfill, f-archive-adoptions, f-record-adoption.
 2. The tests at tests/t3/test_archive.py pass, run with the test command the Semantic Conventions give; they include every fixture above plus tests of your own.
 3. You do not edit design/: `taskdagger --suite design expand --check` and `taskdagger --suite design lint` still report no errors.
 4. Your code uses only the contracts listed under Dependency Contracts and Referenced Contracts, the standard library and what the Semantic Conventions allow.
@@ -37,13 +37,15 @@ Frozen. Implement exactly these; they are the whole specification.
   :for (wt-archive)
   :covers ("F-archive-01" "F-archive-02" "F-archive-03" "F-archive-04" "F-archive-05")
   :interface (interface
-               :description "Content-addressed store of fulfilled contracts with evidence; lookup by exact, convention, hierarchical and near-miss match."
+               :description "Executable content-addressed store of fulfilled contracts with evidence; exact reuse, oracle-tested adoption, and lookup by exact, convention, hierarchical and near-miss match."
                :signature (-> (bundle :archive Str :contract Form) (bundle :lookup Lookup))
                :invariants ("Entry dir ARCHIVE/{short-hash}/ (short-hash = 16 hex of hash-v2; ARCHIVE defaults to RECORDS/contract-archive) holds contract.tdg (write-canonical of the contract form: its identity, stored once), entry.tdg (one (archive-entry ID :hash :hash-recipe-version :signature-hash :conventions :saved-at :executor-authored) form), work_order.md, implementation_ref (one line) and evidence.tdg (one canonical to-data Evidence form per line). No archive file is JSON." "The archive root holds index.tdg: one (index-entry SHORT-HASH :id :hash :signature-hash) per line, sorted by short hash. It is derived only from entry dirs, so reindex rebuilds it exactly; current-index reindexes whenever the index key set differs from the entry dirs in either direction, and lookup never trusts a stale index over entries."
                              "write-entry writes into a temporary sibling dir and renames it into place, so an entry dir is complete or absent."
                              "save requires at least one Evidence item with ok true for the contract and none false, unless force (A001); passing? counts only evidence items whose contract (or task) equals the contract id, and items naming neither are ignored. It refuses an executor-authored contract even with force (A002); saving an existing hash overwrites nothing and returns the same short hash."
                              "lookup verdicts, first match wins: hit (hash-v2 equal, conventions equal); hit_convention_mismatch (hash equal, conventions differ; treat as warm start); partial_warm_start:n/m (module contract, n>0 of its m children hit); warm_start_candidate (signature-hash equal); miss. Conventions are compared as sorted lists of convention ids with their rules."
                              "archive-info returns the fields of entry.tdg as a dict."
+                             "archive-fulfill snapshots the requesting contract and its expanded fixtures before any archived candidate or worker executes. A sound exact entry with passing evidence for the requesting contract and a nonempty implementation_ref is reused directly. Otherwise each archived candidate is executed against the snapshot through the external fixture path; a fully passing result is fulfilled without calling the worker and records a separate contract/hash/fulfillment adoption. Only when no archived candidate passes is the worker called once. A candidate is archived only with nonempty, entirely passing evidence for the requesting contract; failed candidates produce failed Fulfillment values and no adoption."
+                             "The optional archive root file adoptions.tdg holds one canonical (adoption ID :hash :fulfillment :candidate :evidence :saved-at) record per contract/hash/fulfillment key. It preserves many-to-many reuse without rewriting a content-addressed entry's original contract id. record-adoption is idempotent; archive-adoptions returns all records or only one contract id. Exact reuse through an adoption requires the current replay hash, a sound source entry, passing requesting-contract evidence, and a candidate."
                              "replay-report never marks a task done: every row carries verify-chunk true, because replay never bypasses chunk verification or integration."
                              "Error codes: ArchiveError A001 no passing evidence, A002 executor-authored entry. verify-hashes diagnostics: A010 recomputed hash differs from the :hash in entry.tdg (subject contract id), A011 entry file missing (subject contract id or dir name).")
                :side-effects (reads-files writes-files))
@@ -53,7 +55,10 @@ Frozen. Implement exactly these; they are the whole specification.
                f-archive-info
                f-archive-reindex
                f-verify-hashes
-               f-replay-report)
+               f-replay-report
+               f-archive-fulfill
+               f-archive-adoptions
+               f-record-adoption)
   :task (task
           :kind build
           :test-path "tests/t3/test_archive.py"
@@ -170,6 +175,59 @@ Frozen. Implement exactly these; they are the whole specification.
                                                                                                                                                                                                                                                                                                                                                                                        :input (:saved ()
                                                                                                                                                                                                                                                                                                                                                                                                 :plan nil)
                                                                                                                                                                                                                                                                                                                                                                                        :expected-error TypeError)))
+(contract f-archive-fulfill
+  :level function
+  :maturity frozen
+  :interface (interface
+               :signature "archive-fulfill(archive: str, model: Model, contract-id: str, worker: callable, now: str = utc-now()) -> Fulfillment(contract, status, short-hash, source-short, evidence, worker-calls); status is reused-exact, reused-tested, built-tested, or failed"
+               :side-effects (reads-files writes-files)
+               :entry "tests.adapters.archive:archive-fulfill-scenario")
+  :fixtures ((fixture "external initial acceptance" :input (:scenario "initial") :expected-output (:status "built-tested" :worker-calls 1)) (fixture "oracle-tested adoption and stable entry identity"
+                                                                                                                                              :input (:scenario "adopt")
+                                                                                                                                              :expected-output (:status "reused-tested"
+                                                                                                                                                                 :worker-calls 0
+                                                                                                                                                                 :records 1
+                                                                                                                                                                 :entry-id "c-original"))
+              (fixture "exact reuse through adoption"
+                :input (:scenario "adoption-exact")
+                :expected-output (:status "reused-exact" :worker-calls 0))
+              (fixture "stricter tests reject"
+                :input (:scenario "strict")
+                :expected-output (:status "failed"
+                                   :worker-calls 1
+                                   :entries 1
+                                   :adoptions 0
+                                   :verdict "warm_start_candidate"))
+              (fixture "worker cannot mutate deciding fixture"
+                :input (:scenario "worker-mutation")
+                :expected-output (:status "built-tested" :worker-calls 1 :labels ("original")))
+              (fixture "unknown scenario" :input (:scenario "nope") :expected-error KeyError)))
+(contract f-archive-adoptions
+  :level function
+  :maturity frozen
+  :interface (interface
+               :signature "archive-adoptions(archive: str, contract-id: str|None = None) -> list[dict], all adoption records or only those for contract-id; a missing file returns an empty list"
+               :side-effects (reads-files)
+               :entry "tests.adapters.archive:archive-adoption-contracts")
+  :fixtures ((fixture "all records" :input () :expected-output ("f-add" "f-sub")) (fixture "contract filter"
+                                                                                    :input (:contract-id "f-sub")
+                                                                                    :expected-output ("f-sub"))
+              (fixture "no matching record"
+                :input (:saved () :contract-id "none")
+                :expected-output ())
+              (fixture "unreadable adoption file"
+                :input (:malformed true)
+                :expected-error (ReadError "R001"))))
+(contract f-record-adoption
+  :level function
+  :maturity frozen
+  :interface (interface
+               :signature "record-adoption(archive: str, model: Model, contract-id: str, fulfillment-short: str, candidate: str, evidence: list[Evidence], now: str) -> dict; atomically writes the canonical adoption mapping without modifying the source entry"
+               :side-effects (reads-files writes-files)
+               :entry "tests.adapters.archive:record-adoption-check")
+  :fixtures ((fixture "idempotent record" :input () :expected-output (:rows 1 :stable true :candidate "tests.adapters.fixtures:add2")) (fixture "unknown contract"
+                                                                                                                                         :input (:id "nope")
+                                                                                                                                         :expected-error KeyError)))
 ```
 
 ## Dependency Contracts
@@ -733,6 +791,30 @@ Contract `f-replay-report`:
 ```lisp
 (fixture "verification stays required" :input (:saved ("a")) :expected-output ((:task "a" :verdict "hit" :verify-chunk true) (:task "b" :verdict "miss" :verify-chunk true) (:task "c" :verdict "miss" :verify-chunk true)) :notes "adapter uses tests/data/t3/exec/abc, saves contract a with passing evidence and no conventions (b and c have distinct signatures)")
 (fixture "plan required" :input (:saved () :plan nil) :expected-error TypeError)
+```
+
+Contract `f-archive-fulfill`:
+```lisp
+(fixture "external initial acceptance" :input (:scenario "initial") :expected-output (:status "built-tested" :worker-calls 1))
+(fixture "oracle-tested adoption and stable entry identity" :input (:scenario "adopt") :expected-output (:status "reused-tested" :worker-calls 0 :records 1 :entry-id "c-original"))
+(fixture "exact reuse through adoption" :input (:scenario "adoption-exact") :expected-output (:status "reused-exact" :worker-calls 0))
+(fixture "stricter tests reject" :input (:scenario "strict") :expected-output (:status "failed" :worker-calls 1 :entries 1 :adoptions 0 :verdict "warm_start_candidate"))
+(fixture "worker cannot mutate deciding fixture" :input (:scenario "worker-mutation") :expected-output (:status "built-tested" :worker-calls 1 :labels ("original")))
+(fixture "unknown scenario" :input (:scenario "nope") :expected-error KeyError)
+```
+
+Contract `f-archive-adoptions`:
+```lisp
+(fixture "all records" :input () :expected-output ("f-add" "f-sub"))
+(fixture "contract filter" :input (:contract-id "f-sub") :expected-output ("f-sub"))
+(fixture "no matching record" :input (:saved () :contract-id "none") :expected-output ())
+(fixture "unreadable adoption file" :input (:malformed true) :expected-error (ReadError "R001"))
+```
+
+Contract `f-record-adoption`:
+```lisp
+(fixture "idempotent record" :input () :expected-output (:rows 1 :stable true :candidate "tests.adapters.fixtures:add2"))
+(fixture "unknown contract" :input (:id "nope") :expected-error KeyError)
 ```
 
 ## Semantic Conventions

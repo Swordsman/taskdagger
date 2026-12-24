@@ -1,6 +1,6 @@
 # Work Order: d-economics
 
-Generated: suite a54b79e97f4d82c0
+Generated: suite 63a295f467619c3b
 
 ## Contract Hash
 Full: 51c8dd8bbdb617e6304238de5b4e5d412ba05710d799d4fec8e97312521885ba

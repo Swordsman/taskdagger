@@ -1,6 +1,6 @@
 # Work Order: c-freeze-assembly
 
-Generated: suite a54b79e97f4d82c0
+Generated: suite 63a295f467619c3b
 
 ## Contract Hash
 Full: d5e67b08749c8e419486079a35d971e35f5c9a42b8c6fc2609c272be0bf1505a

@@ -1,6 +1,6 @@
 # Work Order: c-bridge
 
-Generated: suite a54b79e97f4d82c0
+Generated: suite 63a295f467619c3b
 
 ## Contract Hash
 Full: 4a76594a2ae952bf1aec6494e667ad197acc6af51b1b7446df4567b483397835
@@ -197,6 +197,9 @@ Frozen. Implement exactly these; they are the whole specification.
   - `f-archive-reindex`: archive-reindex(archive: str) -> int, entries indexed; rewrites index.tdg atomically; entry tests.adapters.archive:archive-reindex-check
   - `f-verify-hashes`: verify-hashes(archive: str) -> list[Diagnostic], one per bad entry, sorted by subject; the CLI exits nonzero when any is an error; entry tests.adapters.archive:archive-verify
   - `f-replay-report`: replay-report(archive: str, model: Model, plan: Plan) -> list[dict] {task verdict verify-chunk} in plan task order; entry tests.adapters.archive:archive-replay-report
+  - `f-archive-fulfill`: archive-fulfill(archive: str, model: Model, contract-id: str, worker: callable, now: str = utc-now()) -> Fulfillment(contract, status, short-hash, source-short, evidence, worker-calls); status is reused-exact, reused-tested, built-tested, or failed; entry tests.adapters.archive:archive-fulfill-scenario
+  - `f-archive-adoptions`: archive-adoptions(archive: str, contract-id: str|None = None) -> list[dict], all adoption records or only those for contract-id; a missing file returns an empty list; entry tests.adapters.archive:archive-adoption-contracts
+  - `f-record-adoption`: record-adoption(archive: str, model: Model, contract-id: str, fulfillment-short: str, candidate: str, evidence: list[Evidence], now: str) -> dict; atomically writes the canonical adoption mapping without modifying the source entry; entry tests.adapters.archive:record-adoption-check
 - `c-manifest`: provider task `c-manifest`, status frozen
   - artifacts: src/taskdagger/manifest.hy, tests/adapters/manifest.hy
   - signature: (-> (bundle :root Str :profile StrOrNil :cli Dict) (bundle :manifest Dict :diagnostics DiagList))
@@ -505,6 +508,18 @@ Frozen. Implement exactly these; they are the whole specification.
 
 - Owner: `c-state`, artifacts src/taskdagger/state.hy, tests/adapters/state.hy
 - Signature: apply-event(state: dict, event: dict, plan: Plan, model: Model, now: str = utc-now(), ready-fn = ready-tasks (called as ready-fn(plan, state))) -> tuple[dict, list[Diagnostic]]
+- Invariant: []
+
+### f-archive-adoptions
+
+- Owner: `c-archive`, artifacts src/taskdagger/archive.hy, tests/adapters/archive.hy
+- Signature: archive-adoptions(archive: str, contract-id: str|None = None) -> list[dict], all adoption records or only those for contract-id; a missing file returns an empty list
+- Invariant: []
+
+### f-archive-fulfill
+
+- Owner: `c-archive`, artifacts src/taskdagger/archive.hy, tests/adapters/archive.hy
+- Signature: archive-fulfill(archive: str, model: Model, contract-id: str, worker: callable, now: str = utc-now()) -> Fulfillment(contract, status, short-hash, source-short, evidence, worker-calls); status is reused-exact, reused-tested, built-tested, or failed
 - Invariant: []
 
 ### f-archive-info
@@ -877,6 +892,12 @@ Frozen. Implement exactly these; they are the whole specification.
 
 - Owner: `c-state`, artifacts src/taskdagger/state.hy, tests/adapters/state.hy
 - Signature: reconcile(state: dict, live-workers: list[str], now: str) -> list[Diagnostic]
+- Invariant: []
+
+### f-record-adoption
+
+- Owner: `c-archive`, artifacts src/taskdagger/archive.hy, tests/adapters/archive.hy
+- Signature: record-adoption(archive: str, model: Model, contract-id: str, fulfillment-short: str, candidate: str, evidence: list[Evidence], now: str) -> dict; atomically writes the canonical adoption mapping without modifying the source entry
 - Invariant: []
 
 ### f-records-dir

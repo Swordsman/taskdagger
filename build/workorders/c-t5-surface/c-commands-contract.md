@@ -1,6 +1,6 @@
 # Work Order: c-commands-contract
 
-Generated: suite a54b79e97f4d82c0
+Generated: suite 63a295f467619c3b
 
 ## Contract Hash
 Full: 4a1ea4bc42ae47a99a8f7cb2379e858203719a12f55e44861bb7c7f368267412
@@ -285,6 +285,8 @@ Frozen. Implement exactly these; they are the whole specification.
 - Invariant: save requires at least one Evidence item with ok true for the contract and none false, unless force (A001); passing? counts only evidence items whose contract (or task) equals the contract id, and items naming neither are ignored. It refuses an executor-authored contract even with force (A002); saving an existing hash overwrites nothing and returns the same short hash.
 - Invariant: lookup verdicts, first match wins: hit (hash-v2 equal, conventions equal); hit_convention_mismatch (hash equal, conventions differ; treat as warm start); partial_warm_start:n/m (module contract, n>0 of its m children hit); warm_start_candidate (signature-hash equal); miss. Conventions are compared as sorted lists of convention ids with their rules.
 - Invariant: archive-info returns the fields of entry.tdg as a dict.
+- Invariant: archive-fulfill snapshots the requesting contract and its expanded fixtures before any archived candidate or worker executes. A sound exact entry with passing evidence for the requesting contract and a nonempty implementation_ref is reused directly. Otherwise each archived candidate is executed against the snapshot through the external fixture path; a fully passing result is fulfilled without calling the worker and records a separate contract/hash/fulfillment adoption. Only when no archived candidate passes is the worker called once. A candidate is archived only with nonempty, entirely passing evidence for the requesting contract; failed candidates produce failed Fulfillment values and no adoption.
+- Invariant: The optional archive root file adoptions.tdg holds one canonical (adoption ID :hash :fulfillment :candidate :evidence :saved-at) record per contract/hash/fulfillment key. It preserves many-to-many reuse without rewriting a content-addressed entry's original contract id. record-adoption is idempotent; archive-adoptions returns all records or only one contract id. Exact reuse through an adoption requires the current replay hash, a sound source entry, passing requesting-contract evidence, and a candidate.
 - Invariant: replay-report never marks a task done: every row carries verify-chunk true, because replay never bypasses chunk verification or integration.
 - Invariant: Error codes: ArchiveError A001 no passing evidence, A002 executor-authored entry. verify-hashes diagnostics: A010 recomputed hash differs from the :hash in entry.tdg (subject contract id), A011 entry file missing (subject contract id or dir name).
   - `f-archive-save`: archive-save(archive: str, model: Model, contract-id: str, evidence: list[Evidence], conventions: list[str] = (), work-order: str = '', implementation-ref: str = '', executor-authored: bool = False, force: bool = False, now: str = utc-now()) -> str short hash; entry tests.adapters.archive:archive-save-files
@@ -294,6 +296,9 @@ Frozen. Implement exactly these; they are the whole specification.
   - `f-archive-reindex`: archive-reindex(archive: str) -> int, entries indexed; rewrites index.tdg atomically; entry tests.adapters.archive:archive-reindex-check
   - `f-verify-hashes`: verify-hashes(archive: str) -> list[Diagnostic], one per bad entry, sorted by subject; the CLI exits nonzero when any is an error; entry tests.adapters.archive:archive-verify
   - `f-replay-report`: replay-report(archive: str, model: Model, plan: Plan) -> list[dict] {task verdict verify-chunk} in plan task order; entry tests.adapters.archive:archive-replay-report
+  - `f-archive-fulfill`: archive-fulfill(archive: str, model: Model, contract-id: str, worker: callable, now: str = utc-now()) -> Fulfillment(contract, status, short-hash, source-short, evidence, worker-calls); status is reused-exact, reused-tested, built-tested, or failed; entry tests.adapters.archive:archive-fulfill-scenario
+  - `f-archive-adoptions`: archive-adoptions(archive: str, contract-id: str|None = None) -> list[dict], all adoption records or only those for contract-id; a missing file returns an empty list; entry tests.adapters.archive:archive-adoption-contracts
+  - `f-record-adoption`: record-adoption(archive: str, model: Model, contract-id: str, fulfillment-short: str, candidate: str, evidence: list[Evidence], now: str) -> dict; atomically writes the canonical adoption mapping without modifying the source entry; entry tests.adapters.archive:record-adoption-check
 
 ### c-base
 
@@ -722,6 +727,18 @@ Frozen. Implement exactly these; they are the whole specification.
 
 - Owner: `c-freeze`, artifacts src/taskdagger/freeze.hy
 - Signature: apply-mode(diagnostics: list[Diagnostic], mode: 'spec-only'|'validated'|'enforced') -> list[Diagnostic]
+- Invariant: []
+
+### f-archive-adoptions
+
+- Owner: `c-archive`, artifacts src/taskdagger/archive.hy, tests/adapters/archive.hy
+- Signature: archive-adoptions(archive: str, contract-id: str|None = None) -> list[dict], all adoption records or only those for contract-id; a missing file returns an empty list
+- Invariant: []
+
+### f-archive-fulfill
+
+- Owner: `c-archive`, artifacts src/taskdagger/archive.hy, tests/adapters/archive.hy
+- Signature: archive-fulfill(archive: str, model: Model, contract-id: str, worker: callable, now: str = utc-now()) -> Fulfillment(contract, status, short-hash, source-short, evidence, worker-calls); status is reused-exact, reused-tested, built-tested, or failed
 - Invariant: []
 
 ### f-archive-info
@@ -1406,6 +1423,12 @@ Frozen. Implement exactly these; they are the whole specification.
 
 - Owner: `c-state`, artifacts src/taskdagger/state.hy, tests/adapters/state.hy
 - Signature: reconcile(state: dict, live-workers: list[str], now: str) -> list[Diagnostic]
+- Invariant: []
+
+### f-record-adoption
+
+- Owner: `c-archive`, artifacts src/taskdagger/archive.hy, tests/adapters/archive.hy
+- Signature: record-adoption(archive: str, model: Model, contract-id: str, fulfillment-short: str, candidate: str, evidence: list[Evidence], now: str) -> dict; atomically writes the canonical adoption mapping without modifying the source entry
 - Invariant: []
 
 ### f-records-dir

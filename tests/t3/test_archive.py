@@ -6,11 +6,12 @@ import pytest
 from taskdagger.archive import (ArchiveError, archive_info, archive_lookup, archive_save, current_index,
                                 default_archive, verify_hashes)
 from taskdagger.fixtures import Evidence, run_contract
-from taskdagger.loader import load_suite
+from taskdagger.loader import load_suite, load_texts
 from taskdagger.expand import load_expanded
 
 CIDS = [("f-archive-save", 6), ("f-archive-lookup", 6), ("f-archive-list", 2), ("f-archive-info", 2),
-        ("f-archive-reindex", 2), ("f-verify-hashes", 4), ("f-replay-report", 2)]
+        ("f-archive-reindex", 2), ("f-verify-hashes", 4), ("f-replay-report", 2),
+        ("f-archive-fulfill", 6), ("f-archive-adoptions", 4), ("f-record-adoption", 2)]
 AT = "2026-01-01T00:00:00Z"
 
 
@@ -103,3 +104,109 @@ def test_entry_and_evidence_are_sexpr(tmp_path, calc):
     assert entry.startswith("(archive-entry f-add :conventions () :executor-authored false :hash ")
     assert ev.startswith("(Evidence ") and "{" not in entry + ev
     assert archive_info(str(tmp_path), s)["id"] == "f-add"
+
+
+ARCHIVE_CANDIDATE = "tests.adapters.fixtures:add2"
+ARCHIVE_HEADER = '(suite s :title "archive fulfillment" :version "1" :status draft)\n'
+
+
+def fulfillment_model(contract_id, expected=3, fixture_file=False):
+    fixtures = '((fixture-file "request-tests.tdg"))' if fixture_file else (
+        f'((fixture "adds" :input (:a 1 :b 2) :expected-output {expected}))')
+    text = (ARCHIVE_HEADER
+            + f'(contract {contract_id} :level function :maturity provisional '
+            + f':interface (interface :description "Request {contract_id}" '
+            + ':signature "add(a: int, b: int) -> int" :side-effects (none) '
+            + ':entry "worker.generated:fulfill") '
+            + f':fixtures {fixtures})')
+    model, diagnostics = load_texts({"suite.tdg": text})
+    assert not diagnostics, diagnostics
+    return model
+
+
+class ArchiveWorker:
+    def __init__(self, on_call=None):
+        self.calls = 0
+        self.on_call = on_call
+
+    def __call__(self, contract_id):
+        self.calls += 1
+        if self.on_call:
+            self.on_call()
+        return ARCHIVE_CANDIDATE
+
+
+def test_archive_fulfill_builds_adopts_and_reuses_without_worker(tmp_path):
+    import taskdagger.archive as ar
+
+    archive = str(tmp_path / "archive")
+    original_worker = ArchiveWorker()
+    original = ar.archive_fulfill(
+        archive, fulfillment_model("c-original"), "c-original", original_worker, now=AT)
+    assert original.status == "built-tested" and original_worker.calls == 1
+
+    adopted_worker = ArchiveWorker()
+    adopted = ar.archive_fulfill(
+        archive, fulfillment_model("c-new"), "c-new", adopted_worker, now=AT)
+    assert adopted.status == "reused-tested" and adopted_worker.calls == 0
+    assert adopted.source_short == original.short_hash
+    assert ar.archive_info(archive, adopted.short_hash)["id"] == "c-original"
+
+    adoptions = ar.archive_adoptions(archive, "c-new")
+    assert len(adoptions) == 1
+    adoption = adoptions[0]
+    assert adoption["fulfillment"] == original.short_hash
+    assert adoption["candidate"] == ARCHIVE_CANDIDATE
+    assert all(e["contract"] == "c-new" and e["ok"] for e in adoption["evidence"])
+
+    for contract_id in ("c-new", "c-original"):
+        worker = ArchiveWorker()
+        result = ar.archive_fulfill(
+            archive, fulfillment_model(contract_id), contract_id, worker, now=AT)
+        assert result.status == "reused-exact" and worker.calls == 0
+
+
+def test_archive_fulfill_rejects_stricter_tests_without_archiving(tmp_path):
+    import taskdagger.archive as ar
+
+    archive = str(tmp_path / "archive")
+    ar.archive_fulfill(
+        archive, fulfillment_model("c-original"), "c-original", ArchiveWorker(), now=AT)
+    worker = ArchiveWorker()
+    result = ar.archive_fulfill(
+        archive, fulfillment_model("c-strict", expected=4), "c-strict", worker, now=AT)
+    assert result.status == "failed" and worker.calls == 1
+    assert result.evidence and all(not e.ok for e in result.evidence)
+    assert len(ar.archive_list(archive)) == 1
+    assert ar.archive_adoptions(archive, "c-strict") == []
+    lookup = ar.archive_lookup(archive, fulfillment_model("c-strict", expected=4), "c-strict")
+    assert lookup.verdict == "warm_start_candidate"
+
+
+def test_archive_fulfill_worker_cannot_change_deciding_fixture(tmp_path, monkeypatch):
+    import taskdagger.archive as ar
+
+    monkeypatch.chdir(tmp_path)
+    test_path = tmp_path / "request-tests.tdg"
+    test_path.write_text(
+        '(fixture "original" :input (:a 1 :b 2) :expected-output 3)\n', encoding="utf-8")
+
+    def mutate_tests():
+        test_path.write_text(
+            '(fixture "altered" :input (:a 1 :b 2) :expected-output 4)\n', encoding="utf-8")
+
+    worker = ArchiveWorker(mutate_tests)
+    result = ar.archive_fulfill(
+        str(tmp_path / "archive"), fulfillment_model("c-file", fixture_file=True),
+        "c-file", worker, now=AT)
+    assert result.status == "built-tested" and worker.calls == 1
+    assert [e.label for e in result.evidence] == ["original"]
+    assert all(e.ok for e in result.evidence)
+    assert "altered" in test_path.read_text(encoding="utf-8")
+
+
+def test_archive_fulfill_requires_a_worker(tmp_path):
+    import taskdagger.archive as ar
+
+    with pytest.raises(TypeError):
+        ar.archive_fulfill(str(tmp_path), fulfillment_model("c-original"), "c-original", None)

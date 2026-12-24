@@ -3,6 +3,7 @@
         taskdagger.archive :as ar
         taskdagger.fixtures [Evidence]
         taskdagger.expand [load-expanded]
+        taskdagger.loader [load-texts]
         taskdagger.plan [derive-plan]
         taskdagger.writer [write-canonical]
         taskdagger.nodes [Kw Str SList])
@@ -78,3 +79,105 @@
   (with [tmp (tempfile.TemporaryDirectory)]
     (save-all tmp m saved #())
     (ar.replay-report tmp m p)))
+
+
+(setv ARCHIVE-CANDIDATE "tests.adapters.fixtures:add2"
+      REQUEST-HEADER "(suite s :title \"archive fulfillment\" :version \"1\" :status draft)\n")
+
+(defn request-model [id [expected 3] [fixture-file False]]
+  (setv fixtures (if fixture-file
+                     "((fixture-file \"request-tests.tdg\"))"
+                     f"((fixture \"adds\" :input (:a 1 :b 2) :expected-output {expected}))")
+        text (+ REQUEST-HEADER
+                f"(contract {id} :level function :maturity provisional "
+                f":interface (interface :description \"Request {id}\" "
+                ":signature \"add(a: int, b: int) -> int\" :side-effects (none) "
+                ":entry \"worker.generated:fulfill\") "
+                f":fixtures {fixtures})")
+        [m diagnostics] (load-texts {"suite.tdg" text}))
+  (assert (not diagnostics) (str diagnostics))
+  m)
+
+(defn worker-for [calls]
+  (fn [id]
+    (.append calls id)
+    ARCHIVE-CANDIDATE))
+
+(defn archive-fulfill-scenario [scenario]
+  (with [tmp (tempfile.TemporaryDirectory)]
+    (setv archive (os.path.join tmp "archive"))
+    (cond
+      (= scenario "initial")
+      (do
+        (setv calls [] result (ar.archive-fulfill archive (request-model "c-original") "c-original"
+                                                  (worker-for calls) :now AT))
+        {"status" result.status "worker-calls" (len calls)})
+
+      (= scenario "adopt")
+      (do
+        (ar.archive-fulfill archive (request-model "c-original") "c-original" (worker-for []) :now AT)
+        (setv calls [] result (ar.archive-fulfill archive (request-model "c-new") "c-new"
+                                                  (worker-for calls) :now AT)
+              rows (ar.archive-adoptions archive "c-new"))
+        {"status" result.status "worker-calls" (len calls) "records" (len rows)
+         "entry-id" (get (ar.archive-info archive result.short-hash) "id")})
+
+      (= scenario "adoption-exact")
+      (do
+        (ar.archive-fulfill archive (request-model "c-original") "c-original" (worker-for []) :now AT)
+        (ar.archive-fulfill archive (request-model "c-new") "c-new" (worker-for []) :now AT)
+        (setv calls [] result (ar.archive-fulfill archive (request-model "c-new") "c-new"
+                                                  (worker-for calls) :now AT))
+        {"status" result.status "worker-calls" (len calls)})
+
+      (= scenario "strict")
+      (do
+        (ar.archive-fulfill archive (request-model "c-original") "c-original" (worker-for []) :now AT)
+        (setv calls [] result (ar.archive-fulfill archive (request-model "c-strict" 4) "c-strict"
+                                                  (worker-for calls) :now AT))
+        {"status" result.status "worker-calls" (len calls) "entries" (len (ar.archive-list archive))
+         "adoptions" (len (ar.archive-adoptions archive "c-strict"))
+         "verdict" (. (ar.archive-lookup archive (request-model "c-strict" 4) "c-strict") verdict)})
+
+      (= scenario "worker-mutation")
+      (do
+        (setv previous (os.getcwd))
+        (os.chdir tmp)
+        (try
+          (do
+            (with [f (open "request-tests.tdg" "w" :encoding "utf-8")]
+              (.write f "(fixture \"original\" :input (:a 1 :b 2) :expected-output 3)\n"))
+            (setv calls [])
+            (defn mutating-worker [id]
+              (.append calls id)
+              (with [f (open "request-tests.tdg" "w" :encoding "utf-8")]
+                (.write f "(fixture \"altered\" :input (:a 1 :b 2) :expected-output 4)\n"))
+              ARCHIVE-CANDIDATE)
+            (setv result (ar.archive-fulfill archive (request-model "c-file" 3 True) "c-file"
+                                             mutating-worker :now AT))
+            {"status" result.status "worker-calls" (len calls)
+             "labels" (lfor e result.evidence e.label)})
+          (finally (os.chdir previous))))
+
+      True (raise (KeyError scenario)))))
+
+(defn archive-adoption-contracts [[saved #("f-add" "f-sub")] [contract-id None] [malformed False]]
+  (with [tmp (tempfile.TemporaryDirectory)]
+    (when malformed
+      (with [f (open (os.path.join tmp "adoptions.tdg") "w" :encoding "utf-8")]
+        (.write f "(adoption"))
+      (return (ar.archive-adoptions tmp contract-id)))
+    (setv m (model) shorts (save-all tmp m saved))
+    (for [[id short] (zip saved shorts)]
+      (ar.record-adoption tmp m id short ARCHIVE-CANDIDATE (make-evidence id [True]) AT))
+    (lfor row (ar.archive-adoptions tmp contract-id) (get row "contract"))))
+
+(defn record-adoption-check [[id "f-add"]]
+  (with [tmp (tempfile.TemporaryDirectory)]
+    (setv m (model) short (get (save-all tmp m ["f-add"]) 0)
+          evidence (make-evidence id [True]))
+    (ar.record-adoption tmp m id short ARCHIVE-CANDIDATE evidence AT)
+    (setv before (ar.archive-adoptions tmp id))
+    (ar.record-adoption tmp m id short ARCHIVE-CANDIDATE evidence AT)
+    (setv after (ar.archive-adoptions tmp id))
+    {"rows" (len after) "stable" (= before after) "candidate" (get (get after 0) "candidate")}))
